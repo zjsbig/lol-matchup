@@ -529,6 +529,43 @@ main, .topbar, .footer { position: relative; z-index: 1; }
 .toast { position: fixed; left: 50%; bottom: 30px; z-index: 200; transform: translate(-50%, 16px); padding: 10px 22px; font-size: 13px; letter-spacing: .04em; color: var(--gold-1); background: rgba(8, 16, 30, .96); border: 1px solid var(--gold-4); box-shadow: 0 12px 34px rgba(0, 0, 0, .6); opacity: 0; pointer-events: none; transition: opacity .28s, transform .28s; max-width: 90vw; text-align: center; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------------- 分路选择 / 分路信息 / 打野 / 双人路 ---------------- */
+.lane-bar { position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 6px 10px 6px 14px; background: rgba(4, 9, 17, .82); border: 1px solid var(--line); border-radius: 999px; backdrop-filter: blur(8px); pointer-events: auto; max-width: 94vw; flex-wrap: wrap; justify-content: center; z-index: 9; }
+.lane-bar-label { font-size: 11.5px; letter-spacing: .18em; color: var(--gold-2); white-space: nowrap; }
+.lane-bar-opts, .report-lane-switch { display: flex; gap: 5px; flex-wrap: wrap; }
+.lane-chip { padding: 4px 12px; font-size: 12px; letter-spacing: .04em; color: var(--text-dim); border: 1px solid var(--line-soft); border-radius: 999px; background: rgba(8, 16, 30, .6); transition: all .2s; white-space: nowrap; }
+.lane-chip:hover { color: var(--gold-1); border-color: var(--gold-2); }
+.lane-chip.active { color: #14100a; background: linear-gradient(180deg, #eed9a8, #c8aa6e); border-color: transparent; font-weight: 700; }
+.report-lane-switch { margin-top: 10px; }
+.report-lane-switch .lane-chip { padding: 5px 14px; font-size: 12.5px; }
+
+.lane-banner { display: grid; grid-template-columns: 56px 1fr auto; gap: 18px; align-items: start; margin-top: 14px; padding: 20px 22px; background: linear-gradient(135deg, rgba(15, 29, 54, .88), rgba(7, 15, 28, .92)); border: 1px solid var(--line-soft); border-left: 3px solid var(--gold-2); }
+.lane-banner-icon { width: 52px; height: 52px; display: grid; place-items: center; font-size: 23px; color: var(--gold-2); border: 1px solid var(--line); background: rgba(200, 170, 110, .08); }
+.lane-banner-title { font-family: var(--font-serif); font-size: 21px; font-weight: 800; color: var(--gold-1); letter-spacing: .04em; margin-bottom: 5px; }
+.lane-banner-title small { font-family: var(--font-sans); font-weight: 400; font-size: 12px; color: var(--gold-3); letter-spacing: .08em; margin-left: 8px; }
+.lane-banner-main p { font-size: 13.5px; color: var(--text-dim); line-height: 1.75; }
+.lane-banner-kite { margin-top: 7px; padding-top: 8px; border-top: 1px dashed var(--line-soft); color: var(--text) !important; }
+.lane-banner-kite b { color: var(--gold-2); }
+.lane-banner-keys { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
+
+.jgl-grid, .duo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.jgl-card, .duo-card { padding: 18px 20px; background: var(--panel); border: 1px solid var(--line-soft); border-top: 3px solid var(--teal); }
+.jgl-card--foe, .duo-card--foe { border-top-color: var(--red); }
+.jgl-head, .duo-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.jgl-head img, .duo-head img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; object-position: 50% 20%; border: 1px solid var(--line); flex-shrink: 0; }
+.jgl-tag, .duo-tag { font-size: 11.5px; letter-spacing: .14em; color: #8ff0e6; margin-bottom: 2px; }
+.jgl-card--foe .jgl-tag, .duo-card--foe .duo-tag { color: #ffb4ab; }
+.jgl-name, .duo-name { font-family: var(--font-serif); font-size: 20px; font-weight: 800; color: var(--gold-1); line-height: 1.25; }
+.jgl-name small, .duo-name small { font-family: var(--font-sans); font-weight: 400; font-size: 12px; color: var(--gold-3); margin-left: 6px; }
+.duo-desc { font-size: 13.5px; color: var(--text-dim); line-height: 1.75; margin-bottom: 12px; }
+.duo-partners-title { font-size: 12px; letter-spacing: .14em; color: var(--gold-2); margin-bottom: 8px; padding-top: 10px; border-top: 1px dashed var(--line-soft); }
+.partner-list { display: flex; flex-direction: column; gap: 8px; }
+.partner-item { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text-dim); line-height: 1.65; }
+.partner-item img { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); object-fit: cover; flex-shrink: 0; margin-top: 2px; }
+.partner-item b { color: var(--gold-1); margin-right: 6px; font-weight: 700; }
+.duo-rule { margin-top: 12px; padding: 13px 16px; font-size: 13.5px; line-height: 1.75; color: var(--text); background: rgba(200, 170, 110, .08); border-left: 3px solid var(--gold-2); }
+.duo-rule b { color: var(--gold-2); }
+
 /* 动画 */
 .reveal { opacity: 0; transform: translateY(22px); transition: opacity .7s cubic-bezier(.2, .7, .2, 1), transform .7s cubic-bezier(.2, .7, .2, 1); }
 .reveal.in { opacity: 1; transform: none; }
@@ -547,6 +584,10 @@ main, .topbar, .footer { position: relative; z-index: 1; }
   .side-empty-sub { display: none; }
   .side-info { bottom: 16vh; max-width: 250px; }
   .verdict { grid-template-columns: 1fr; }
+  .lane-banner { grid-template-columns: 1fr; }
+  .lane-banner-icon { display: none; }
+  .lane-banner-keys { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+  .jgl-grid, .duo-grid { grid-template-columns: 1fr; }
   .phase-grid, .patch-groups { grid-template-columns: 1fr; }
   .build-grid, .tb-grid, .two-col, .profiles, .build-top, .detail-build { grid-template-columns: 1fr; }
   .counter-grid { grid-template-columns: repeat(2, 1fr); }
@@ -566,7 +607,10 @@ main, .topbar, .footer { position: relative; z-index: 1; }
   .side-info-name { font-size: 28px; }
   .side-info-title { font-size: 11px; letter-spacing: .1em; }
   .side-info-pills { display: none; }
-  .stage-status { bottom: 46px; font-size: 11px; padding: 5px 12px; }
+  .stage-status { bottom: 44px; font-size: 10.5px; padding: 5px 10px; }
+  .lane-bar { bottom: 78px; padding: 5px 8px; gap: 5px; }
+  .lane-bar-label { display: none; }
+  .lane-chip { padding: 3px 9px; font-size: 11px; }
   .lvl-bars { grid-template-columns: 1fr; }
   .codex-grid { grid-template-columns: repeat(3, 1fr); }
   .picker-grid { grid-template-columns: repeat(3, 1fr); padding: 2px 12px 18px; }

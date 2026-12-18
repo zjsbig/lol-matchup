@@ -24,7 +24,7 @@
   const $$ = sel => Array.from(document.querySelectorAll(sel));
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-  const state = { me: null, foe: null, showcase: { me: null, foe: null } };
+  const state = { me: null, foe: null, laneOverride: null, showcase: { me: null, foe: null } };
   const pickerState = { side: 'me', lane: 'all', cls: 'all', query: '' };
   const codexState = { lane: 'all', cls: 'all', query: '', sort: 'key' };
   let detailState = { id: null, ctx: null };
@@ -85,7 +85,16 @@
   /* ---------------- 舞台 ---------------- */
   function analyzeNow() {
     if (!state.me || !state.foe) return null;
-    return E.analyze(state.me.id, state.foe.id);
+    return E.analyze(state.me.id, state.foe.id, state.laneOverride);
+  }
+  const LANE_ORDER = ['top', 'mid', 'bot', 'support', 'jungle'];
+  function laneOptionsFor(A, B) {
+    const common = LANE_ORDER.filter(l => A.lanes.includes(l) && B.lanes.includes(l));
+    return common.length ? common : LANE_ORDER.filter(l => A.lanes.includes(l));
+  }
+  function laneChipLabel(lane) {
+    const m = (window.LOL_LANE && window.LOL_LANE.meta && window.LOL_LANE.meta[lane]) || { name: K.lanes[lane], format: '' };
+    return `${m.name} · ${m.format}`;
   }
 
   function renderStage() {
@@ -135,11 +144,16 @@
 
     const statusBox = $('#stage-status');
     const statusText = $('#status-text');
+    const laneBar = $('#lane-bar'), laneOpts = $('#lane-opts');
     if (state.me && state.foe) {
       statusBox.classList.add('ready');
-      statusText.textContent = `已就位 · ${r.laneName}对位 · 逐级强弱、质变等级与出装已生成，下滑查看报告`;
+      statusText.textContent = `已就位 · ${r.laneName}对位（${r.laneFormat}）· 逐级强弱、质变等级、出装与分路打法已生成，下滑查看报告`;
+      const opts = laneOptionsFor(state.me, state.foe);
+      laneOpts.innerHTML = opts.map(l => `<button type="button" class="lane-chip${l === r.lane ? ' active' : ''}" data-lane="${l}">${esc(laneChipLabel(l))}</button>`).join('');
+      laneBar.hidden = false;
     } else {
       statusBox.classList.remove('ready');
+      laneBar.hidden = true;
       statusText.textContent = state.me ? `已选择 ${state.me.name}，再选择对线英雄即可生成报告` : (state.foe ? `已选择对线英雄 ${state.foe.name}，再选择你的英雄` : '点击左右两侧，分别选择你的英雄与对线对手');
     }
   }
@@ -369,6 +383,7 @@
     const other = side === 'me' ? state.foe : state.me;
     if (other && other.id === id) { toast('双方不能选择同一位英雄'); return; }
     state[side] = champ;
+    state.laneOverride = null;
     pushRecent(id);
     closeDetail();
     if (pickerOpen) closePicker();
@@ -381,8 +396,11 @@
   /* ---------------- 对位报告 ---------------- */
   function updateUrl() {
     const url = new URL(location.href);
-    if (state.me && state.foe) { url.searchParams.set('me', state.me.id); url.searchParams.set('vs', state.foe.id); }
-    else { url.searchParams.delete('me'); url.searchParams.delete('vs'); }
+    if (state.me && state.foe) {
+      url.searchParams.set('me', state.me.id); url.searchParams.set('vs', state.foe.id);
+      const r = analyzeNow();
+      if (r) url.searchParams.set('lane', r.lane);
+    } else { url.searchParams.delete('me'); url.searchParams.delete('vs'); url.searchParams.delete('lane'); }
     history.replaceState(null, '', url.toString());
   }
 
@@ -450,6 +468,62 @@
           <li class="tip-item">${r.overall >= 0.45 ? `${esc(A.name)} 争取在 15 分钟前把对线优势换成镀层、小龙和先锋。` : (r.overall > -0.45 ? '前 6 级稳住血量，6 级后配合打野打第一波人数差；谁先动谁拿主动权。' : `${esc(A.name)} 以吃经验保发育为主，围绕 6 级、11 级节点呼叫打野反打。`)}</li>
         </ul></div>`;
 
+    /* 分路切换 + 分路信息 */
+    const laneSwitch = `<div class="report-lane-switch">` + r.laneOptions.map(l => `<button type="button" class="lane-chip${l === r.lane ? ' active' : ''}" data-report-lane="${l}">${esc(laneChipLabel(l))}</button>`).join('') + `</div>`;
+    const laneBanner = `
+      <div class="lane-banner reveal">
+        <div class="lane-banner-icon">${r.laneInfo.icon || '◈'}</div>
+        <div class="lane-banner-main">
+          <div class="lane-banner-title">${esc(r.laneInfo.name)} · ${esc(r.laneFormat)} <small>${esc(r.laneInfo.tag || '')}</small></div>
+          <p>${esc(r.laneInfo.desc || '')}</p>
+          <p class="lane-banner-kite"><b>射程与拉扯：</b>${esc(r.rangeText)}</p>
+        </div>
+        <div class="lane-banner-keys">${(r.laneInfo.keys || []).map(k => `<span class="pill pill--gold">${esc(k)}</span>`).join('')}</div>
+      </div>`;
+
+    const partnerName = id => (E.champMap[id] || {}).name || id;
+    const partnerHtml = p => `<li class="partner-item"><img src="${iconUrl(p.id)}" alt="${esc(partnerName(p.id))}" loading="lazy" onerror="this.style.display='none'"><div><b>${esc(partnerName(p.id))}</b><span>${esc(p.why)}</span></div></li>`;
+
+    let laneExtra = '';
+    if (r.jungle) {
+      const jc = (side, isFoe) => {
+        const c = isFoe ? B : A, j = isFoe ? r.jungle.B : r.jungle.A;
+        return `<div class="jgl-card${isFoe ? ' jgl-card--foe' : ''} reveal">
+          <div class="jgl-head"><img src="${loadingUrl(c.id)}" alt="${esc(c.name)}" ${fallbackAttr(c.id)}><div><div class="jgl-tag">${isFoe ? '对手打野' : '你的打野'} · 开局 ${esc(j.start)}</div><div class="jgl-name">${esc(c.name)} <small>${esc(c.title)}</small></div></div></div>
+          <div class="prow"><span class="prow-label">清野路线</span><span class="prow-val">${esc(j.clear)}</span></div>
+          <div class="prow"><span class="prow-label">抓人节奏</span><span class="prow-val">${esc(j.gank)}</span></div>
+          <div class="prow"><span class="prow-label">英雄要点</span><span class="prow-val">${esc(j.note)}</span></div>
+          <div class="prow"><span class="prow-label">质变等级</span><span class="prow-val">${(c.sp || []).map(s => 'L' + s.lv + ' ' + s.t).join('、')}</span></div>
+        </div>`;
+      };
+      laneExtra = `
+        <h3 class="sec-title reveal">野区对位与节奏 <small>开局路线 · 3 级抓人窗口 · 河蟹 3:30 / 小龙 5:00 / 先锋 · 反野与防反野</small></h3>
+        <div class="jgl-grid">${jc('me', false)}${jc('foe', true)}</div>
+        <div class="duo-rule reveal"><b>野区 1v1 与节奏判断：</b>${esc(r.jungle.earlyTip)}</div>`;
+    } else if (r.duo) {
+      const dc = (side, isFoe) => {
+        const c = isFoe ? B : A, d = isFoe ? r.duo.B : r.duo.A;
+        return `<div class="duo-card${isFoe ? ' duo-card--foe' : ''} reveal">
+          <div class="duo-head"><img src="${loadingUrl(c.id)}" alt="${esc(c.name)}" ${fallbackAttr(c.id)}><div><div class="duo-tag">${isFoe ? '对手' : '你方'} · ${esc(d.role)} · ${esc(d.typeName)}</div><div class="duo-name">${esc(c.name)} <small>射程 ${c.range}</small></div></div></div>
+          <p class="duo-desc">${esc(d.typeDesc || '')}</p>
+          <div class="duo-partners-title">${d.role === '辅助' ? '最佳 ADC 搭档' : '最佳辅助搭档'}（理想组合）</div>
+          <ul class="partner-list">${d.partners.map(partnerHtml).join('')}</ul>
+        </div>`;
+      };
+      const rules5 = [
+        '抢 2 级：和辅助一起 A 第一波兵，谁先到 2 级谁先多两个技能——这是下路全场最早的击杀窗口，抢到就压，抢不到就退塔前。',
+        '换血公式：辅助先手控住 / 消耗到对手 ADC → ADC 立刻跟伤害 + 引燃；ADC 永远站在辅助身后一个身位，别越过辅助贪点。',
+        '兵线三选一：想压就推线吃镀层；想稳就把线控在己方塔前；小龙刷新前 30 秒务必把兵线推出去再回城落位。',
+        '防 3 级抓下：对面打野红开约 3:00-3:30 可能抓下，河道草和三角草必须有眼；没视野不压线过河道，血少直接回家。',
+        '组合克制：硬开克消耗软辅，法辅消耗克短手硬开，软辅保护克刺客突进——先看清对面辅助类型，再决定是压在塔前还是缩在塔后。'
+      ];
+      laneExtra = `
+        <h3 class="sec-title reveal">双人路组合与 2v2 打法 <small>${esc(r.laneInfo.name)}是双人路：ADC + 辅助 · 抢 2 级 · 组合搭配 · 克制关系</small></h3>
+        <div class="duo-grid">${dc('me', false)}${dc('foe', true)}</div>
+        ${r.duo.rule ? `<div class="duo-rule reveal"><b>组合克制（${esc(r.duo.rule.title)}）：</b>${esc(r.duo.rule.text)}</div>` : ''}
+        <div class="panel reveal" style="margin-top:12px"><div class="panel-title">下路双人路 · 2v2 必须写进肌肉记忆的 5 件事</div><ul class="tips-list">${rules5.map(x => `<li class="tip-item">${esc(x)}</li>`).join('')}</ul></div>`;
+    }
+
     const patchRow = (c, p, isFoe) => {
       if (!p) return '';
       return `<span class="patch-note patch-note--${p.dir}">${isFoe ? '对手' : '你'} · ${esc(c.name)} 本版本${DIR_TEXT[p.dir]}：${esc(p.changes[0].text.slice(0, 42))}${p.changes[0].text.length > 42 ? '…' : ''}</span>`;
@@ -490,12 +564,13 @@
           <div class="eyebrow"><i></i>MATCHUP REPORT · 对位报告</div>
           <h2 class="report-title">${esc(A.name)}<i>VS</i>${esc(B.name)}</h2>
           <div class="report-meta">
-            <span class="pill pill--gold">${r.laneName}对位</span>
+            <span class="pill pill--gold">${r.laneName}对位 · ${esc(r.laneFormat)}</span>
             ${r.sharedLane ? '' : `<span class="pill pill--muted">跨分路参考 · ${esc(A.name)} 主打${K.lanes[A.lanes[0]]}</span>`}
             ${sourcePill}
             <span class="pill pill--muted">S16 · ${VERSION}</span>
             ${E.patchList().patch ? `<span class="pill pill--gold">补丁 ${esc(E.patchList().patch)}</span>` : ''}
           </div>
+          ${r.laneOptions.length > 1 ? laneSwitch : ''}
         </div>
         <div class="report-tools">
           <button class="btn" type="button" data-act="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>复制链接</button>
@@ -506,7 +581,7 @@
 
       <section class="verdict verdict--${r.verdict.k} reveal">
         <div class="verdict-main">
-          <div class="verdict-kicker">综合判定 · 你的英雄视角 · ${r.verdict.en}</div>
+          <div class="verdict-kicker">${esc(r.laneName)} · ${esc(r.laneFormat)} 综合判定 · 你的英雄视角 · ${r.verdict.en}</div>
           <div class="verdict-title">${r.verdict.t}</div>
           <div class="verdict-sub">${r.verdict.sub}</div>
           <div class="odds">
@@ -526,11 +601,15 @@
         </div>
       </section>
 
-      <h3 class="sec-title reveal">逐级强弱对比 <small>1 级 · 2 级 · 3 级 · 6 级 · 11 级 · 16 级 —— 谁强、强在哪、该怎么打</small></h3>
+      ${laneBanner}
+
+      <h3 class="sec-title reveal">${r.lane === 'jungle' ? '野区 1v1 逐级强度' : (r.duo ? '逐级强弱对比 · 双人路 2v2' : '逐级强弱对比')} <small>1 级 · 2 级 · 3 级 · 6 级 · 11 级 · 16 级 —— 谁强、强在哪、${r.lane === 'jungle' ? '几级抓人 / 入侵' : (r.duo ? '2 级怎么抢、双招怎么打' : '怎么打')}</small></h3>
       <div class="lvl-list">${lvRows}</div>
 
-      <h3 class="sec-title reveal">三阶段走势 <small>对线期 · 节奏期 · 决胜期</small></h3>
+      <h3 class="sec-title reveal">三阶段走势 <small>${r.lane === 'jungle' ? '前期野区 · 节奏期 · 决胜期' : (r.duo ? '对线期 2v2 · 节奏期 · 决胜期' : '对线期 · 节奏期 · 决胜期')}</small></h3>
       <div class="phase-grid">${phaseCards}</div>
+
+      ${laneExtra}
 
       <h3 class="sec-title reveal">装备与小件选择 <small>出门装 · 第一次回家小件 · 成装顺序 · 出完哪件开始强 · 针对装怎么换</small></h3>
       <div class="build-top">
@@ -563,7 +642,7 @@
         <div class="counter-grid">${counters}</div>
       </div>
 
-      <h3 class="sec-title reveal">对线教科书 <small>换血 · 兵线 · 视野 · 召唤师技能 · 越塔 · 回城 · 英雄细节</small></h3>
+      <h3 class="sec-title reveal">${r.lane === 'jungle' ? '打野教科书' : (r.duo ? '双人路教科书' : '对线教科书')} <small>${esc(r.laneInfo.name)}打法 · 换血 · 兵线 / 野区 · 视野 · 召唤师技能 · 越塔 / 控龙 · 回城 · ${esc(A.name)} 细节</small></h3>
       <div class="tb-grid">${tbCards}</div>
       <div class="two-col">
         <div class="panel panel--foe reveal">
@@ -682,7 +761,7 @@
     const lane = lanes[Math.floor(Math.random() * lanes.length)];
     const pool = shuffle(E.champions.filter(c => c.lanes.includes(lane)));
     if (pool.length < 2) return;
-    state.me = pool[0]; state.foe = pool[1];
+    state.me = pool[0]; state.foe = pool[1]; state.laneOverride = null;
     pushRecent(state.me.id); pushRecent(state.foe.id);
     renderStage(); updateUrl();
     runAnalysis({ scroll: true });
@@ -718,7 +797,21 @@
   $('#btn-swap').addEventListener('click', swapSides);
   $('#btn-random').addEventListener('click', randomMatchup);
 
+  $('#lane-opts').addEventListener('click', e => {
+    const b = e.target.closest('[data-lane]');
+    if (!b) return;
+    state.laneOverride = b.dataset.lane;
+    renderStage(); updateUrl();
+    if (state.me && state.foe) runAnalysis({ scroll: false });
+  });
   reportBody.addEventListener('click', e => {
+    const lb = e.target.closest('[data-report-lane]');
+    if (lb) {
+      state.laneOverride = lb.dataset.reportLane;
+      renderStage(); updateUrl();
+      if (state.me && state.foe) runAnalysis({ scroll: false });
+      return;
+    }
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     if (btn.dataset.act === 'copy') copyLink();
@@ -863,6 +956,8 @@
     if (meId && vsId && E.champMap[meId] && E.champMap[vsId] && meId !== vsId) {
       state.me = E.champMap[meId];
       state.foe = E.champMap[vsId];
+      const ln = params.get('lane');
+      if (ln && laneOptionsFor(state.me, state.foe).includes(ln)) state.laneOverride = ln;
     }
     renderStage();
     renderPatch();
