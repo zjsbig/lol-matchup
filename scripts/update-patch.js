@@ -10,6 +10,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { translateAbility, translateChange } = require('./patch-zh');
 
 const ROOT = path.resolve(__dirname, '..');
 const DATA_DIR = path.join(ROOT, 'assets', 'js', 'data');
@@ -226,7 +227,7 @@ async function main() {
       titleZh: id && dd.zh[id] ? dd.zh[id].name : '',
       ctx: b.ctx,
       dir: cls.dir,
-      changes: cls.changes.map(c => ({ ability: c.ability, text: c.text, dir: c.dir }))
+      changes: cls.changes.map(c => ({ ability: c.ability, abilityZh: translateAbility(c.ability), text: c.text, textZh: translateChange(c.ability, c.text), dir: c.dir }))
     };
   });
 
@@ -248,7 +249,7 @@ async function main() {
     champions: champBlocks,
     others: otherBlocks.map(b => ({
       name: b.en, nameZh: OTHER_ZH[b.en] || b.en, dir: b.dir,
-      changes: b.changes.map(c => ({ ability: c.ability, text: c.text, dir: c.dir }))
+      changes: b.changes.map(c => ({ ability: c.ability, abilityZh: translateAbility(c.ability), text: c.text, textZh: translateChange(c.ability, c.text), dir: c.dir }))
     }))
   };
   const js = `/* 版本速报：由 scripts/update-patch.js 自动抓取官网 Patch Notes 生成，请勿手动修改 */\nwindow.LOL_PATCH = ${JSON.stringify(out)};\n`;

@@ -7,7 +7,7 @@
   const L = window.LOL_LANE || { meta: {}, textbook: {}, adc: {}, junglePlans: {}, duoRules: {} };
   const P = window.LOL_PATCH || null;
   const CLASS_ORDER = ['juggernaut', 'skirmisher', 'tank', 'assassin', 'burst', 'battle', 'poke', 'marksman', 'enchanter', 'vanguard', 'catcher', 'magesup'];
-  const LANE_ORDER = ['top', 'mid', 'bot', 'support', 'jungle'];
+  const LANE_ORDER = ['top', 'mid', 'jungle', 'bot', 'support'];
   const LEVELS = [
     { lv: 1, key: '1', short: 'L1', name: '一级' },
     { lv: 2, key: '2', short: 'L2', name: '二级' },
@@ -47,21 +47,24 @@
 
   /* ---------------- 分路 ---------------- */
   function laneOptions(A, B) {
+    // 始终提供全部五条分路：即使英雄冷门/跨分路，玩家也能指定按哪条路对线来读报告
     const common = LANE_ORDER.filter(l => A.lanes.includes(l) && B.lanes.includes(l));
-    if (common.length) return { options: common, shared: true };
-    const opts = LANE_ORDER.filter(l => A.lanes.includes(l));
-    return { options: opts, shared: false };
+    let preferred;
+    if (common.length) preferred = common[0];
+    else preferred = A.lanes.find(l => l === 'top' || l === 'mid') || B.lanes.find(l => l === 'top' || l === 'mid') || A.lanes[0];
+    return { options: LANE_ORDER.slice(), preferred, shared: common.length > 0 };
   }
   function resolveLane(A, B, override) {
     const lo = laneOptions(A, B);
-    const lane = override && lo.options.includes(override) ? override : (lo.options[0] || A.lanes[0]);
-    return { lane, shared: lo.shared, options: lo.options };
+    const lane = override && lo.options.includes(override) ? override : lo.preferred;
+    return { lane, shared: A.lanes.includes(lane) && B.lanes.includes(lane), options: lo.options };
   }
   function laneFormat(lane) {
     if (lane === 'jungle') return '野区对位';
     if (lane === 'bot' || lane === 'support') return '双人路 2v2';
     return '1v1 单线';
   }
+  function laneDefault(A, B) { return laneOptions(A, B).preferred; }
 
   /* ---------------- 双人路定位 ---------------- */
   const SUP_TYPE_OVERRIDE = { Braum: 'enchanter', Taric: 'enchanter', TahmKench: 'enchanter', Morgana: 'enchanter', Rakan: 'engage', Pyke: 'engage', Bard: 'catcher', Senna: 'mage', Seraphine: 'enchanter', Karma: 'mage', Lux: 'mage', Swain: 'mage' };
@@ -508,7 +511,7 @@
 
   window.LOL_ENGINE = {
     analyze, champions: D.champions, champMap: CHAMP_MAP, classes: K.classes, lanes: K.lanes, dmgText: DMG_TEXT,
-    version: D.version, classOrder: CLASS_ORDER, levels: LEVELS, phaseLabel, patchFor, patchList, isSupportChamp
+    version: D.version, classOrder: CLASS_ORDER, levels: LEVELS, phaseLabel, patchFor, patchList, isSupportChamp, laneDefault, laneOrder: LANE_ORDER
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = window.LOL_ENGINE;
 })();

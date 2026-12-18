@@ -18,7 +18,7 @@
     ['Leona', 'Morgana'], ['Kaisa', 'Ezreal'], ['Yone', 'Sylas'], ['Camille', 'Jax']
   ];
   const LANE_ICON = { top: '⚔', jungle: '❖', mid: '✦', bot: '➶', support: '✚' };
-  const SORT_LABEL = { key: '默认排序', early: '1-3 级最强', mid: '6-11 级最强', late: '后期最强', patch: '版本增强' };
+  const SORT_LABEL = { key: '默认排序', early: '1-3 级最强', mid: '6-11 级最强', late: '后期最强', patch: '版本公告有改动' };
 
   const $ = sel => document.querySelector(sel);
   const $$ = sel => Array.from(document.querySelectorAll(sel));
@@ -56,7 +56,7 @@
     const p = E.patchFor(id);
     if (!p) return '';
     if (p.dir === 'info') return '';
-    return `<span class="cc-patch cc-patch--${p.dir}" title="版本 ${E.patchList().patch} ${DIR_TEXT[p.dir]}">${p.dir === 'buff' ? '增' : (p.dir === 'nerf' ? '削' : '调')}</span>`;
+    return `<span class="cc-patch cc-patch--v" title="版本 ${E.patchList().patch} 更新公告收录该英雄改动">${E.patchList().patch} 更新</span>`;
   }
   function laneShort(c) { return c.lanes.map(l => K.lanes[l].replace('路', '') || K.lanes[l]).slice(0, 2).join('·'); }
   function powerOf(c, i) { return c.lv && c.lv[i] != null ? c.lv[i] : 60; }
@@ -87,10 +87,13 @@
     if (!state.me || !state.foe) return null;
     return E.analyze(state.me.id, state.foe.id, state.laneOverride);
   }
-  const LANE_ORDER = ['top', 'mid', 'bot', 'support', 'jungle'];
-  function laneOptionsFor(A, B) {
+  const LANE_ORDER = ['top', 'mid', 'jungle', 'bot', 'support'];
+  // 始终提供全部五条分路：上/中 1v1、打野野区、下路与辅助双人路，任何英雄组合都可读
+  function laneOptionsFor(A, B) { return LANE_ORDER.slice(); }
+  function defaultLaneFor(A, B) {
     const common = LANE_ORDER.filter(l => A.lanes.includes(l) && B.lanes.includes(l));
-    return common.length ? common : LANE_ORDER.filter(l => A.lanes.includes(l));
+    if (common.length) return common[0];
+    return A.lanes.find(l => l === 'top' || l === 'mid') || B.lanes.find(l => l === 'top' || l === 'mid') || A.lanes[0];
   }
   function laneChipLabel(lane) {
     const m = (window.LOL_LANE && window.LOL_LANE.meta && window.LOL_LANE.meta[lane]) || { name: K.lanes[lane], format: '' };
@@ -123,9 +126,9 @@
       const spikes = (champ.sp || []).map(s => `<span class="pill ${isFoe ? 'pill--red' : ''}">L${s.lv} ${esc(s.t)}</span>`).join('');
       const lanePills = champ.lanes.slice(0, 2).map(l => `<span class="pill pill--gold">${K.lanes[l]}</span>`).join('');
       const patch = E.patchFor(champ.id);
-      const patchPill = patch && patch.dir !== 'info' ? `<span class="pill ${patch.dir === 'buff' ? '' : 'pill--red'}">${E.patchList().patch} ${DIR_TEXT[patch.dir]}</span>` : '';
+      const patchPill = patch ? `<span class="pill pill--gold">${E.patchList().patch} 更新公告有改动</span>` : '';
       info.innerHTML = `
-        <span class="side-info-tag">${isFoe ? 'ENEMY PICK · 对线英雄' : 'YOUR PICK · 我的英雄'}</span>
+        <span class="side-info-tag">${isFoe ? '对线英雄 · 对手选择' : '我方英雄 · 我的选择'}</span>
         <div class="side-info-name">${esc(champ.name)}</div>
         <div class="side-info-title">${esc(champ.title)}</div>
         <div class="side-info-pills">
@@ -202,11 +205,10 @@
     else if (sort === 'mid') arr.sort((a, b) => ((b.lv[3] + b.lv[4]) - (a.lv[3] + a.lv[4])));
     else if (sort === 'late') arr.sort((a, b) => (b.lv[5] - a.lv[5]));
     else if (sort === 'patch') {
-      const w = { buff: 2, adjust: 1, nerf: 0 };
       arr.sort((a, b) => {
         const pa = E.patchFor(a.id), pb = E.patchFor(b.id);
-        const wa = pa ? (w[pa.dir] || 0) : -1, wb = pb ? (w[pb.dir] || 0) : -1;
-        return wb - wa || a.key - b.key;
+        const na = pa ? pa.changes.length : 0, nb = pb ? pb.changes.length : 0;
+        return nb - na || a.key - b.key;
       });
     } else arr.sort((a, b) => a.key - b.key);
     return arr;
@@ -259,7 +261,8 @@
       html += list.length ? list.map(c => cardHtml(c, { picker: true })).join('') : `<div class="picker-empty">没有找到匹配「${esc(q)}」的英雄，换个关键词或筛选条件试试。</div>`;
     }
     $('#picker-grid').innerHTML = html;
-    $('#picker-grid').scrollTop = 0;
+    const panel = picker.querySelector('.modal-panel');
+    if (panel) panel.scrollTop = 0;
     const cnt = $('#picker-count');
     cnt.textContent = `共 ${list.length} 位英雄${pickerState.lane !== 'all' ? ' · ' + K.lanes[pickerState.lane] : ''}${pickerState.cls !== 'all' ? ' · ' + K.classes[pickerState.cls].name : ''}${q ? ' · 搜索“' + q + '”' : ''}${otherId ? ' · 已选对手不可重复选择' : ''}`;
     $('#picker-clear').hidden = !q;
@@ -269,7 +272,7 @@
     pickerState.side = side;
     pickerState.lane = 'all'; pickerState.cls = 'all'; pickerState.query = '';
     const sideEl = $('#picker-side');
-    sideEl.textContent = side === 'me' ? 'YOUR PICK · 我方视角' : 'ENEMY PICK · 对手视角';
+    sideEl.textContent = side === 'me' ? '我方英雄 · 正在选择' : '对线英雄 · 正在选择';
     sideEl.className = 'picker-side' + (side === 'foe' ? ' picker-side--foe' : '');
     $('#picker-title').textContent = side === 'me' ? '英雄大全 · 选择你的英雄' : '英雄大全 · 选择对线英雄';
     $('#picker-search').value = '';
@@ -300,9 +303,9 @@
     const spHtml = (c.sp || []).map(s => `<div class="detail-sp-item"><b>L${s.lv} ${esc(s.t)}</b>${esc(s.d)}</div>`).join('');
     const b = c.build;
     const patchHtml = patch ? `
-      <div class="detail-sec"><h4>当前版本改动 <small>${esc(E.patchList().patch)} · ${DIR_TEXT[patch.dir]}</small></h4>
+      <div class="detail-sec"><h4>版本更新公告 <small>${esc(E.patchList().patch)} 版本 · 该英雄改动</small></h4>
         <div class="detail-patch">
-          ${patch.changes.map(ch => `<div class="patch-change"><i class="d-${ch.dir}">${DIR_ICON[ch.dir] || '•'}</i><span><b>${esc(ch.ability)}</b>${esc(ch.text)}</span></div>`).join('')}
+          ${patch.changes.map(ch => `<div class="patch-change"><i class="d-${ch.dir}">${DIR_ICON[ch.dir] || '•'}</i><span><b>${esc(ch.abilityZh || ch.ability)}</b>${esc(ch.textZh || ch.text)}</span></div>`).join('')}
         </div>
       </div>` : '';
     $('#detail-body').innerHTML = `
@@ -316,7 +319,7 @@
             <span class="pill pill--muted">${DMG_TEXT[c.dmg] || ''}伤害</span>
             <span class="pill pill--muted">射程 ${c.range}</span>
             ${c.curated ? '<span class="pill pill--gold">✦ 精选画像</span>' : ''}
-            ${patch && patch.dir !== 'info' ? `<span class="pill ${patch.dir === 'buff' ? '' : 'pill--red'}">${esc(E.patchList().patch)} ${DIR_TEXT[patch.dir]}</span>` : ''}
+            ${patch ? `<span class="pill pill--gold">${esc(E.patchList().patch)} 更新公告有改动</span>` : ''}
           </div>
         </div>
       </div>
@@ -525,8 +528,10 @@
     }
 
     const patchRow = (c, p, isFoe) => {
-      if (!p) return '';
-      return `<span class="patch-note patch-note--${p.dir}">${isFoe ? '对手' : '你'} · ${esc(c.name)} 本版本${DIR_TEXT[p.dir]}：${esc(p.changes[0].text.slice(0, 42))}${p.changes[0].text.length > 42 ? '…' : ''}</span>`;
+      if (!p || !p.changes || !p.changes.length) return '';
+      const ch = p.changes[0];
+      const t = ch.textZh || ch.text || '';
+      return `<span class="patch-note patch-note--info">${isFoe ? '对手' : '你'} · ${esc(c.name)} 本版本有改动（${esc(ch.abilityZh || '技能调整')}）：${esc(t.slice(0, 46))}${t.length > 46 ? '…' : ''}</span>`;
     };
 
     const profileHtml = (c, cls, isFoe) => {
@@ -558,32 +563,69 @@
       ? `<span class="pill">✦ 精选对位笔记${r.hasNotes ? ' + 分级教科书' : ''}</span>`
       : `<span class="pill pill--muted">按英雄画像与等级曲线推演</span>`;
 
-    reportBody.innerHTML = `
-      <div class="report-head reveal">
-        <div>
-          <div class="eyebrow"><i></i>MATCHUP REPORT · 对位报告</div>
-          <h2 class="report-title">${esc(A.name)}<i>VS</i>${esc(B.name)}</h2>
-          <div class="report-meta">
-            <span class="pill pill--gold">${r.laneName}对位 · ${esc(r.laneFormat)}</span>
-            ${r.sharedLane ? '' : `<span class="pill pill--muted">跨分路参考 · ${esc(A.name)} 主打${K.lanes[A.lanes[0]]}</span>`}
-            ${sourcePill}
-            <span class="pill pill--muted">S16 · ${VERSION}</span>
-            ${E.patchList().patch ? `<span class="pill pill--gold">补丁 ${esc(E.patchList().patch)}</span>` : ''}
+    /* ---------- 开局 1 分钟速览 ---------- */
+    const lvOf = lv => r.levels.find(x => x.lv === lv);
+    const strongLv = r.levels.filter(x => x.winner === 'me');
+    const foeLv = r.levels.filter(x => x.winner === 'foe');
+    const evenLv = r.levels.filter(x => x.winner === 'even');
+    const rangeGap = A.range - B.range;
+    const rA = A.range > 300, rB = B.range > 300;
+    const rangeShort = (rA && rB && Math.abs(rangeGap) >= 25)
+      ? `（${rangeGap > 0 ? A.name : B.name} 远 ${Math.abs(rangeGap)} 码：${rangeGap > 0 ? '卡在 ' + (B.range + 15) + '-' + A.range + ' 码补刀偷点，对手往前一步你退一步再回头点' : '别站进对手 ' + B.range + ' 码射程里补刀，等其技能或补刀僵直再上前'}）`
+      : (rA && !rB ? `（你远程 ${A.range} 码打他近战 ${B.range} 码：站兵后消耗，他贴脸就退，保持 ${Math.max(120, A.range - B.range - 80)} 码以上）` : (!rA && rB ? `（对手远程 ${B.range} 码、你近战 ${A.range} 码：贴兵线两侧走，等他交完消耗技能再贴脸打一套）` : `（双方近战：抢先手打一套技能就后撤，别站桩对 A）`));
+    const mainWarn = (r.watch[0] || '') + (r.curated && r.curated.mine && r.curated.mine[0] ? ' ' + r.curated.mine[0] : '');
+    const quickItems = [
+      { k: '1 级', t: lvOf(1).advice },
+      { k: '2 级', t: lvOf(2).advice },
+      { k: '3 级', t: lvOf(3).advice },
+      { k: '6 级', t: lvOf(6).advice },
+      { k: '首件成装', t: `你「${A.item.n}」——${A.item.d}；对手「${B.item.n}」——${B.item.d}` },
+      { k: '最需注意', t: mainWarn || (r.textbook.find(x => x.t.indexOf('换血') >= 0) || {}).d || '' }
+    ];
+    const lvChip = (x, isFoe) => `<span class="chip${isFoe ? ' chip--foe' : ''}">${x.short} ${esc(x.who.replace(A.name + ' ', '').replace(B.name + ' ', ''))}</span>`;
+    const quickHtml = `
+      <section class="quick reveal">
+        <div class="quick-top">
+          <div class="quick-verdict quick-verdict--${r.verdict.k}">
+            <div class="quick-kicker">${esc(r.laneName)} · ${esc(r.laneFormat)} · 综合判定（${esc(A.name)} 视角）</div>
+            <div class="quick-title">${r.verdict.t}</div>
+            <div class="quick-sub">${esc(r.verdict.sub)}</div>
+            <div class="odds">
+              <div class="odds-names"><span>${esc(A.name)}</span><span>${esc(B.name)}</span></div>
+              <div class="odds-bar"><div class="odds-fill" data-w="${r.winRate}"></div><div class="odds-mid"></div></div>
+              <div class="odds-nums"><span>${r.winRate}%</span><span>${100 - r.winRate}%</span></div>
+            </div>
+            <p class="quick-summary">${esc(r.summary)}</p>
           </div>
-          ${r.laneOptions.length > 1 ? laneSwitch : ''}
+          <div class="quick-facts">
+            <div class="quick-fact"><span>你的强势等级</span><div class="spike-chips">${strongLv.length ? strongLv.map(x => lvChip(x, false)).join('') : '<span class="chip chip--mute">无 1v1 优势等级，靠节奏与团战</span>'}</div></div>
+            <div class="quick-fact"><span>对手强势等级</span><div class="spike-chips">${foeLv.length ? foeLv.map(x => lvChip(x, true)).join('') : '<span class="chip chip--mute">对手没有明显强势等级</span>'}</div></div>
+            <div class="quick-fact"><span>质变等级</span><div class="quick-fact-text">${esc(A.name)}：${(A.sp || []).map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}　｜　${esc(B.name)}：${(B.sp || []).map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}</div></div>
+            <div class="quick-fact"><span>射程对比</span><div class="quick-fact-text">${esc(A.name)} ${A.range} 码 vs ${esc(B.name)} ${B.range} 码${esc(rangeShort)}</div></div>
+            <div class="quick-fact"><span>装备质变点</span><div class="quick-fact-text">你出完「${esc(A.item.n)}」质变；对手出完「${esc(B.item.n)}」质变，注意 ${esc(B.item.n)} 成型的那一波别硬拼。</div></div>
+            ${(r.patchA || r.patchB) ? `<div class="quick-fact"><span>版本改动</span><div class="spike-chips">${patchRow(A, r.patchA, false)}${patchRow(B, r.patchB, true)}</div></div>` : ''}
+          </div>
         </div>
-        <div class="report-tools">
-          <button class="btn" type="button" data-act="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>复制链接</button>
-          <button class="btn" type="button" data-act="swap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>交换先后手</button>
-          <button class="btn" type="button" data-act="random"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/></svg>随机一组</button>
+        <div class="quick-list">
+          <div class="quick-list-title">开局 1 分钟速查 <small>对局加载时按顺序看完：${esc(A.name)} 对 ${esc(B.name)} · ${esc(r.laneInfo.name)}${esc(r.laneFormat)}</small></div>
+          ${quickItems.map((it, i) => `<div class="quick-item"><span class="quick-num">${i + 1}</span><span class="quick-k">${it.k}</span><span class="quick-v">${esc(it.t)}</span></div>`).join('')}
         </div>
-      </div>
+      </section>`;
 
-      <section class="verdict verdict--${r.verdict.k} reveal">
+    /* ---------- 深度教科书（折叠区） ---------- */
+    const fold = (idx, title, sub, inner) => `
+      <details class="fold reveal">
+        <summary><span class="fold-idx">${idx}</span><span class="fold-t">${title}</span><span class="fold-sub">${sub}</span><span class="fold-arrow"></span></summary>
+        <div class="fold-body">${inner}</div>
+      </details>`;
+
+    const verdictHtml = `
+      <section class="verdict verdict--${r.verdict.k}">
         <div class="verdict-main">
-          <div class="verdict-kicker">${esc(r.laneName)} · ${esc(r.laneFormat)} 综合判定 · 你的英雄视角 · ${r.verdict.en}</div>
+          <div class="verdict-kicker">${esc(r.laneName)} · ${esc(r.laneFormat)} 综合判定 · 你的英雄视角</div>
           <div class="verdict-title">${r.verdict.t}</div>
           <div class="verdict-sub">${r.verdict.sub}</div>
+          <p class="verdict-summary" style="margin-bottom:14px">${esc(r.summary)}</p>
           <div class="odds">
             <div class="odds-names"><span>${esc(A.name)}</span><span>${esc(B.name)}</span></div>
             <div class="odds-bar"><div class="odds-fill" data-w="${r.winRate}"></div><div class="odds-mid"></div></div>
@@ -592,70 +634,98 @@
           </div>
         </div>
         <div class="verdict-side">
-          <p class="verdict-summary">${esc(r.summary)}</p>
           <div class="spike-row">
             <div class="spike-group"><span class="spike-label">你的质变等级</span><div class="spike-chips">${(A.sp || []).map(s => `<span class="chip">L${s.lv} ${esc(s.t)}</span>`).join('') || '<span class="chip">L6 之后</span>'}</div></div>
             <div class="spike-group"><span class="spike-label">对手质变等级</span><div class="spike-chips">${(B.sp || []).map(s => `<span class="chip chip--foe">L${s.lv} ${esc(s.t)}</span>`).join('') || '<span class="chip chip--foe">L6 之后</span>'}</div></div>
-            ${r.patchA || r.patchB ? `<div class="spike-group"><span class="spike-label">本版本改动</span><div class="spike-chips">${patchRow(A, r.patchA, false)}${patchRow(B, r.patchB, true)}</div></div>` : ''}
+            <div class="spike-group"><span class="spike-label">等级对比</span><div class="spike-chips">${r.levels.map(x => `<span class="chip ${x.winner === 'me' ? '' : (x.winner === 'foe' ? 'chip--foe' : 'chip--mute')}">${x.short} ${x.aPow}:${x.bPow}</span>`).join('')}</div></div>
+            ${r.patchA || r.patchB ? `<div class="spike-group"><span class="spike-label">版本公告</span><div class="spike-chips">${patchRow(A, r.patchA, false)}${patchRow(B, r.patchB, true)}</div></div>` : ''}
           </div>
         </div>
-      </section>
+      </section>`;
 
-      ${laneBanner}
-
-      <h3 class="sec-title reveal">${r.lane === 'jungle' ? '野区 1v1 逐级强度' : (r.duo ? '逐级强弱对比 · 双人路 2v2' : '逐级强弱对比')} <small>1 级 · 2 级 · 3 级 · 6 级 · 11 级 · 16 级 —— 谁强、强在哪、${r.lane === 'jungle' ? '几级抓人 / 入侵' : (r.duo ? '2 级怎么抢、双招怎么打' : '怎么打')}</small></h3>
-      <div class="lvl-list">${lvRows}</div>
-
-      <h3 class="sec-title reveal">三阶段走势 <small>${r.lane === 'jungle' ? '前期野区 · 节奏期 · 决胜期' : (r.duo ? '对线期 2v2 · 节奏期 · 决胜期' : '对线期 · 节奏期 · 决胜期')}</small></h3>
-      <div class="phase-grid">${phaseCards}</div>
-
-      ${laneExtra}
-
-      <h3 class="sec-title reveal">装备与小件选择 <small>出门装 · 第一次回家小件 · 成装顺序 · 出完哪件开始强 · 针对装怎么换</small></h3>
+    const buildInner = `
       <div class="build-top">
-        <div class="spike-card reveal">
+        <div class="spike-card">
           <div class="spike-card-k">你的装备质变点 · 出完这件开始厉害</div>
           <div class="spike-card-n">${esc(A.item.n)}</div>
           <div class="spike-card-d">${esc(A.item.d)}</div>
         </div>
-        <div class="spike-card spike-card--foe reveal">
+        <div class="spike-card spike-card--foe">
           <div class="spike-card-k">对手的装备质变点 · 他出完这件要小心</div>
           <div class="spike-card-n">${esc(B.item.n)}</div>
           <div class="spike-card-d">${esc(B.item.d)}${r.foeBuild ? `<br><span style="color:var(--muted);font-size:12.5px">对手全套：出门 ${esc(r.foeBuild.start.n)} → 回家 ${esc(r.foeBuild.recall.n)} → 核心 ${esc(r.foeBuild.core.map(x => x.n).join(' / '))}</span>` : ''}</div>
         </div>
       </div>
-      ${r.itemNote ? `<div class="item-note reveal"><b>对位装备笔记：</b>${esc(r.itemNote.text)}</div>` : ''}
+      ${r.itemNote ? `<div class="item-note"><b>对位装备笔记：</b>${esc(r.itemNote.text)}</div>` : ''}
       <div class="build-grid">
-        <div class="build-col reveal">
+        <div class="build-col">
           <div class="build-col-title"><span>Ⅰ</span>出门装 & 第一次回家小件</div>
           <div class="build-item"><div class="build-item-n">${esc(b.start.n)}</div><div class="build-item-d">${esc(b.start.d)}</div></div>
           <div class="build-item"><div class="build-item-n">${esc(b.recall.n)}</div><div class="build-item-d">${esc(b.recall.d)}</div></div>
           <div class="boots-line"><b>鞋子选择：</b>${esc(b.boots)}</div>
         </div>
-        <div class="build-col reveal">
+        <div class="build-col">
           <div class="build-col-title"><span>★</span>成装顺序 ${A.curated ? '<small style="font-family:var(--font-sans);font-size:11.5px;color:var(--gold-3);font-weight:400">· 精选画像</small>' : ''}</div>
           ${coreChain}
         </div>
       </div>
-      <div class="reveal">
+      <div>
         <h4 style="font-family:var(--font-serif);font-size:17px;color:var(--gold-1);margin:22px 0 0;letter-spacing:.04em">针对装 · 按对面阵容换装 <small style="font-family:var(--font-sans);font-size:12px;font-weight:400;color:var(--gold-3);margin-left:8px">已按本局对手（${esc(B.name)} · ${DMG_TEXT[B.dmg]}伤害）标出优先项</small></h4>
         <div class="counter-grid">${counters}</div>
-      </div>
+      </div>`;
 
-      <h3 class="sec-title reveal">${r.lane === 'jungle' ? '打野教科书' : (r.duo ? '双人路教科书' : '对线教科书')} <small>${esc(r.laneInfo.name)}打法 · 换血 · 兵线 / 野区 · 视野 · 召唤师技能 · 越塔 / 控龙 · 回城 · ${esc(A.name)} 细节</small></h3>
+    const tbInner = `
       <div class="tb-grid">${tbCards}</div>
       <div class="two-col">
-        <div class="panel panel--foe reveal">
+        <div class="panel panel--foe">
           <div class="panel-title">⚠ 对线期必须警惕的 ${esc(B.name)}</div>
           <ul class="tips-list">${watchList}</ul>
         </div>
         ${foeTips}
+      </div>`;
+
+    const folds = [
+      fold('01', '综合判定与对局解读', `${esc(r.laneName)}${esc(r.laneFormat)} · 胜率倾向 · 等级对比`, verdictHtml),
+      fold('02', `分路说明与射程拉扯 · ${esc(r.laneName)}${esc(r.laneFormat)}`, `这条路怎么打 + ${A.name} ${A.range} 码 vs ${B.name} ${B.range} 码`, laneBanner),
+      fold('03', r.lane === 'jungle' ? '野区 1v1 逐级强度' : (r.duo ? '逐级强弱对比 · 双人路 2v2' : '逐级强弱对比'), `1 级 · 2 级 · 3 级 · 6 级 · 11 级 · 16 级 —— 谁强、强在哪、${r.lane === 'jungle' ? '几级抓人 / 入侵' : (r.duo ? '2 级怎么抢、双招怎么打' : '怎么打')}`, `<div class="lvl-list">${lvRows}</div>`),
+      fold('04', '三阶段走势', r.lane === 'jungle' ? '前期野区 · 节奏期 · 决胜期' : (r.duo ? '对线期 2v2 · 节奏期 · 决胜期' : '对线期 · 节奏期 · 决胜期'), `<div class="phase-grid">${phaseCards}</div>`),
+      laneExtra ? fold('05', r.jungle ? '野区对位与节奏' : '双人路组合与 2v2 打法', r.jungle ? '双方开局路线 · 3 级窗口 · 控龙节奏' : '最佳搭档 · 组合克制 · 2v2 五件事', laneExtra) : '',
+      fold(laneExtra ? '06' : '05', '装备与小件选择', '出门装 · 第一次回家小件 · 成装顺序 · 出完哪件开始强 · 针对装', buildInner),
+      fold(laneExtra ? '07' : '06', r.lane === 'jungle' ? '打野教科书' : (r.duo ? '双人路教科书' : '对线教科书'), `${esc(r.laneInfo.name)}打法 · 换血 · 兵线 / 野区 · 视野 · 召唤师技能 · 越塔 / 控龙 · 回城 · ${esc(A.name)} 细节`, tbInner),
+      fold(laneExtra ? '08' : '07', '英雄档案', '双方质变点 · 装备质变 · 分等级强度 · 连招', `<div class="profiles">${profileHtml(A, aCls, false)}${profileHtml(B, bCls, true)}</div>`)
+    ].filter(Boolean).join('');
+
+    reportBody.innerHTML = `
+      <div class="report-head reveal">
+        <div>
+          <div class="eyebrow"><i></i>对位报告<i></i></div>
+          <h2 class="report-title">${esc(A.name)}<i>VS</i>${esc(B.name)}</h2>
+          <div class="report-meta">
+            <span class="pill pill--gold">${r.laneName}对位 · ${esc(r.laneFormat)}</span>
+            ${r.sharedLane ? '' : `<span class="pill pill--muted">跨分路参考 · 可在下方切换分路</span>`}
+            ${sourcePill}
+            <span class="pill pill--muted">S16 · ${VERSION}</span>
+            ${E.patchList().patch ? `<span class="pill pill--gold">版本 ${esc(E.patchList().patch)}</span>` : ''}
+          </div>
+          ${laneSwitch}
+        </div>
+        <div class="report-tools">
+          <button class="btn" type="button" data-act="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>复制链接</button>
+          <button class="btn" type="button" data-act="swap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>交换先后手</button>
+          <button class="btn" type="button" data-act="random"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/></svg>随机一组</button>
+        </div>
       </div>
 
-      <h3 class="sec-title reveal">英雄档案 <small>质变点 · 装备质变 · 分等级强度 · 连招</small></h3>
-      <div class="profiles">${profileHtml(A, aCls, false)}${profileHtml(B, bCls, true)}</div>
+      ${quickHtml}
 
-      <p class="report-note reveal"><b>说明：</b>本报告是英雄机制、等级强度曲线、装备质变点与对位笔记的综合参考，胜率数字不代表绝对强度；具体数值与版本强弱以当前补丁（Data Dragon ${VERSION}${E.patchList().patch ? ' · 补丁 ' + esc(E.patchList().patch) : ''}）和实战为准，共收录 ${E.champions.length} 位英雄。</p>`;
+      <div class="fold-bar reveal">
+        <div><b>深度教科书</b><span>时间充裕、想研究透这一局：综合解读 · 分路与射程拉扯 · 逐级强弱 · 三阶段 · 出装 · 对线细节 · 英雄档案</span></div>
+        <button type="button" class="btn" data-fold-all="1">展开全部深度内容</button>
+      </div>
+
+      <div class="folds">${folds}</div>
+
+      <p class="report-note reveal"><b>说明：</b>本报告是英雄机制、等级强度曲线、装备质变点与对位笔记的综合参考，胜率数字不代表绝对强度；具体数值与版本强弱以当前版本（英雄数据 ${VERSION}${E.patchList().patch ? ' · 版本 ' + esc(E.patchList().patch) : ''}）和实战为准，共收录 ${E.champions.length} 位英雄。</p>`;
 
     requestAnimationFrame(() => requestAnimationFrame(() => {
       reportBody.querySelectorAll('.odds-fill').forEach(el => { el.style.width = el.dataset.w + '%'; });
@@ -683,51 +753,61 @@
     }
   }
 
-  /* ---------------- 版本速报 ---------------- */
+  /* ---------------- 版本更新公告 ---------------- */
+  const STAT_ZH = { hp: '生命值', hpPerLevel: '生命成长', mp: '法力值', mpPerLevel: '法力成长', ad: '攻击力', adPerLevel: '攻击力成长', armor: '护甲', armorPerLevel: '护甲成长', mr: '魔抗', mrPerLevel: '魔抗成长', attackSpeed: '攻速', attackSpeedPerLevel: '攻速成长', moveSpeed: '移速', range: '射程' };
   function renderPatch() {
     const p = E.patchList();
     const meta = $('#patch-meta');
     const body = $('#patch-body');
+    const titleEl = $('#patch-title');
     if (!p || !p.champions || !p.champions.length) {
+      if (titleEl) titleEl.textContent = '版本更新公告';
       meta.innerHTML = '';
-      body.innerHTML = '<div class="patch-empty">暂未获取到版本改动数据，运行 scripts/update-patch.js 即可自动抓取。</div>';
+      body.innerHTML = '<div class="patch-empty">暂未获取到版本更新公告数据，请稍后再试。</div>';
       return;
     }
+    if (titleEl) titleEl.innerHTML = `${esc(p.patch)} 版本更新公告`;
     const when = p.generatedAt ? new Date(p.generatedAt).toLocaleString('zh-CN', { hour12: false }) : '';
     meta.innerHTML = `
-      <span class="live-chip"><i></i>自动更新</span>
-      <span>当前补丁 <b>${esc(p.patch)}</b></span>
-      <span>Data Dragon <b>${esc(p.ddragon)}</b></span>
-      <span>抓取时间 ${esc(when)}</span>
-      <a href="${esc(p.source)}" target="_blank" rel="noopener">查看官方 Patch Notes ↗</a>`;
-    const groups = [
-      { k: 'buff', t: '增强 BUFF', list: p.champions.filter(c => c.dir === 'buff') },
-      { k: 'nerf', t: '削弱 NERF', list: p.champions.filter(c => c.dir === 'nerf') },
-      { k: 'adjust', t: '调整 ADJUST', list: p.champions.filter(c => c.dir === 'adjust' || c.dir === 'info') }
-    ];
+      <span class="live-chip"><i></i>每日自动同步</span>
+      <span>版本号 <b>${esc(p.patch)}</b></span>
+      <span>英雄数据 <b>${esc(p.ddragon)}</b></span>
+      <span>更新时间 ${esc(when)}</span>
+      <a href="${esc(p.source)}" target="_blank" rel="noopener">查看官方更新公告原文 ↗</a>`;
+    const champs = p.champions.slice().sort((a, b) => String(a.nameZh || '').localeCompare(String(b.nameZh || ''), 'zh-Hans-CN'));
+    const totalChanges = champs.reduce((n, c) => n + c.changes.length, 0) + (p.others || []).reduce((n, o) => n + o.changes.length, 0);
+    const changeHtml = ch => `<div class="patch-change"><i class="d-${ch.dir}">${DIR_ICON[ch.dir] || '•'}</i><span><b>${esc(ch.abilityZh || ch.ability)}</b>${esc(ch.textZh || ch.text)}</span></div>`;
     body.innerHTML = `
+      <div class="patch-summary">${esc(p.patch)} 版本更新公告：本版本共包含 <b>${champs.length}</b> 位英雄的 <b>${totalChanges - (p.others || []).reduce((n, o) => n + o.changes.length, 0)}</b> 条技能与属性改动${p.others && p.others.length ? `，以及 <b>${p.others.length}</b> 项装备与其他改动` : ''}。以下按英雄列出完整改动内容，点击「查看英雄」可阅读该英雄的对线教科书。</div>
       <div class="patch-groups">
-        ${groups.map(g => `
-          <div class="patch-group patch-group--${g.k}">
-            <div class="patch-group-head"><span class="patch-group-title">${g.t}</span><span class="patch-group-count">${g.list.length} 位英雄</span></div>
-            ${g.list.length ? g.list.map(c => {
+        <div class="patch-group patch-group--all">
+          <div class="patch-group-head"><span class="patch-group-title">英雄改动</span><span class="patch-group-count">${champs.length} 位英雄 · ${totalChanges - (p.others || []).reduce((n, o) => n + o.changes.length, 0)} 条改动</span></div>
+          <div class="patch-champs">
+            ${champs.map(c => {
               const id = c.id;
-              const max = 3;
               return `<div class="patch-champ">
                 <div class="patch-champ-head">
                   ${id ? `<img src="${iconUrl(id)}" alt="${esc(c.nameZh)}" loading="lazy" onerror="this.style.display='none'">` : ''}
                   <div><div class="patch-champ-name">${esc(c.nameZh)} ${c.titleZh ? `<span class="patch-champ-title">${esc(c.titleZh)}</span>` : ''}</div></div>
-                  ${id ? `<button class="patch-go" type="button" data-open-detail="${id}">看英雄 →</button>` : ''}
+                  ${id ? `<button class="patch-go" type="button" data-open-detail="${id}">查看英雄 →</button>` : ''}
                 </div>
-                ${c.changes.slice(0, max).map(ch => `<div class="patch-change"><i class="d-${ch.dir}">${DIR_ICON[ch.dir] || '•'}</i><span><b>${esc(ch.ability)}</b>${esc(ch.text)}</span></div>`).join('')}
-                ${c.changes.length > max ? `<div class="patch-more">还有 ${c.changes.length - max} 条改动…</div>` : ''}
+                ${c.changes.map(changeHtml).join('')}
               </div>`;
-            }).join('') : '<div class="patch-empty">本版本没有该类改动</div>'}
-          </div>`).join('')}
+            }).join('')}
+          </div>
+        </div>
+        ${p.others && p.others.length ? `<div class="patch-group patch-group--all">
+          <div class="patch-group-head"><span class="patch-group-title">装备与其他改动</span><span class="patch-group-count">${p.others.length} 项</span></div>
+          <div class="patch-champs">
+            ${p.others.map(o => `<div class="patch-champ">
+              <div class="patch-champ-head"><div><div class="patch-champ-name">${esc(o.nameZh)}</div></div></div>
+              ${o.changes.map(changeHtml).join('')}
+            </div>`).join('')}
+          </div>
+        </div>` : ''}
       </div>
-      ${p.others && p.others.length ? `<div class="patch-others"><b>装备 / 其他改动：</b>${p.others.map(o => `${esc(o.nameZh)}（${DIR_TEXT[o.dir]}）：${o.changes.map(ch => esc(ch.text)).join('；')}`).join(' ｜ ')}</div>` : ''}
-      ${p.statChanges && p.statChanges.length ? `<div class="patch-stat">Data Dragon ${esc(p.ddragon)} 基础属性变化：${p.statChanges.slice(0, 12).map(s => `${esc((E.champMap[s.id] || {}).name || s.id)} ${esc(s.field)} ${esc(s.from)} → ${esc(s.to)}`).join('；')}${p.statChanges.length > 12 ? ' 等 ' + p.statChanges.length + ' 项' : ''}（已同步到英雄数据）</div>` : ''}
-      <div class="patch-foot">版本速报由脚本自动抓取官网 Patch Notes 生成，GitHub Actions 每天定时检查更新并自动提交，无需手动维护。</div>`;
+      ${p.statChanges && p.statChanges.length ? `<div class="patch-stat">英雄数据 ${esc(p.ddragon)} 基础属性同步：${p.statChanges.slice(0, 12).map(s => `${esc((E.champMap[s.id] || {}).name || s.id)} ${esc(STAT_ZH[s.field] || s.field)} ${esc(s.from)} → ${esc(s.to)}`).join('；')}${p.statChanges.length > 12 ? ' 等 ' + p.statChanges.length + ' 项' : ''}</div>` : ''}
+      <div class="patch-foot">版本更新公告由脚本每日自动从官方更新说明抓取、翻译并整理生成，随游戏版本同步更新。</div>`;
   }
 
   /* ---------------- 英雄大全（浏览区） ---------------- */
@@ -810,6 +890,14 @@
       state.laneOverride = lb.dataset.reportLane;
       renderStage(); updateUrl();
       if (state.me && state.foe) runAnalysis({ scroll: false });
+      return;
+    }
+    const foldAll = e.target.closest('[data-fold-all]');
+    if (foldAll) {
+      const folds = Array.from(reportBody.querySelectorAll('details.fold'));
+      const expand = folds.some(d => !d.open);
+      folds.forEach(d => { d.open = expand; });
+      foldAll.textContent = expand ? '收起全部深度内容' : '展开全部深度内容';
       return;
     }
     const btn = e.target.closest('[data-act]');
