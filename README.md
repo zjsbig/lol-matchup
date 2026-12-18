@@ -61,3 +61,13 @@ python -m http.server 8765
 ## 声明
 
 本项目为非官方粉丝工具，与 Riot Games 无关；英雄联盟及相关素材版权归 Riot Games 所有。
+
+## OP.GG 英雄数据（v5）
+`scripts/fetch-opgg.py` 会从 OP.GG（全球 · 翡翠及以上段位）抓取各分路英雄数据，生成 `assets/js/data/meta.js`：
+- 分路排名、梯度（T0–T5）、胜率、登场率、禁用率
+- 主流符文（主系/副系/基石/符文与属性碎片）、召唤师技能、技能加点顺序
+- 出门装、鞋子、核心三件套与第四件备选
+- 同分路克制（Weak）与被克制（Strong）对位列表及胜率、样本数
+
+运行方式：`pip install beautifulsoup4 lxml && python scripts/fetch-opgg.py`；装备、符文、召唤师技能的中文名称来自 Data Dragon 简中数据。
+`.github/workflows/update-opgg.yml` 每天北京时间 10:00 自动同步并提交，也可以手动触发。
