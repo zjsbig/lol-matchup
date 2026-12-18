@@ -1,4 +1,4 @@
-/* 峡谷对位 · 界面交互 */
+/* 峡谷对位 v2 · 界面交互 */
 (function () {
   'use strict';
   const E = window.LOL_ENGINE;
@@ -9,306 +9,412 @@
   const loadingUrl = id => `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${id}_0.jpg`;
   const iconUrl = id => `https://ddragon.leagueoflegends.com/cdn/${VERSION}/img/champion/${id}.png`;
   const fallbackAttr = id => `onerror="this.onerror=null;this.src='${iconUrl(id)}'"`;
-
-  const DMG_TEXT = { ad: '物理伤害', ap: '魔法伤害', mix: '混合伤害' };
+  const DMG_TEXT = { ad: '物理', ap: '魔法', mix: '混伤' };
+  const DIR_TEXT = { buff: '增强', nerf: '削弱', adjust: '调整', info: '调整' };
+  const DIR_ICON = { buff: '▲', nerf: '▼', adjust: '◆', info: '•' };
+  const FEATURED = [
+    ['Yasuo', 'Zed'], ['Darius', 'Riven'], ['LeeSin', 'MasterYi'], ['Jinx', 'Caitlyn'],
+    ['Ahri', 'Katarina'], ['Teemo', 'Darius'], ['Garen', 'Riven'], ['Jax', 'Fiora'],
+    ['Leona', 'Morgana'], ['Kaisa', 'Ezreal'], ['Yone', 'Sylas'], ['Camille', 'Jax']
+  ];
   const LANE_ICON = { top: '⚔', jungle: '❖', mid: '✦', bot: '➶', support: '✚' };
+  const SORT_LABEL = { key: '默认排序', early: '1-3 级最强', mid: '6-11 级最强', late: '后期最强', patch: '版本增强' };
 
   const $ = sel => document.querySelector(sel);
   const $$ = sel => Array.from(document.querySelectorAll(sel));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-  const slotMe = $('#slot-me');
-  const slotFoe = $('#slot-foe');
-  const statusBox = $('#arena-status');
-  const statusText = $('#status-text');
-  const reportEmpty = $('#report-empty');
-  const reportBody = $('#report-body');
-  const picker = $('#picker');
-  const pickerGrid = $('#picker-grid');
-  const pickerSearch = $('#picker-search');
-  const pickerClear = $('#picker-clear');
-  const pickerFilters = $('#picker-filters');
-  const pickerCount = $('#picker-count');
-  const pickerTitle = $('#picker-title');
-  const pickerSide = $('#picker-side');
-  const toastEl = $('#toast');
-
-  const state = { me: null, foe: null };
-  const modalState = { side: 'me', lane: 'all', query: '' };
-  let pickerOpen = false;
+  const state = { me: null, foe: null, showcase: { me: null, foe: null } };
+  const pickerState = { side: 'me', lane: 'all', cls: 'all', query: '' };
+  const codexState = { lane: 'all', cls: 'all', query: '', sort: 'key' };
+  let detailState = { id: null, ctx: null };
+  let pickerOpen = false, detailOpen = false;
   let toastTimer = null;
 
+  const topbar = $('#topbar');
+  const picker = $('#picker');
+  const detail = $('#detail');
+  const toastEl = $('#toast');
+  const reportEmpty = $('#report-empty');
+  const reportBody = $('#report-body');
+
   /* ---------------- 工具 ---------------- */
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-  }
   function toast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
   }
   function getRecent() {
     try { return JSON.parse(localStorage.getItem('laneLab.recent') || '[]').filter(id => E.champMap[id]); }
     catch (e) { return []; }
   }
   function pushRecent(id) {
-    try {
-      const list = [id].concat(getRecent().filter(x => x !== id)).slice(0, 8);
-      localStorage.setItem('laneLab.recent', JSON.stringify(list));
-    } catch (e) { /* ignore */ }
+    try { localStorage.setItem('laneLab.recent', JSON.stringify([id].concat(getRecent().filter(x => x !== id)).slice(0, 10))); } catch (e) { /* ignore */ }
   }
+  function patchBadge(id) {
+    const p = E.patchFor(id);
+    if (!p) return '';
+    if (p.dir === 'info') return '';
+    return `<span class="cc-patch cc-patch--${p.dir}" title="版本 ${E.patchList().patch} ${DIR_TEXT[p.dir]}">${p.dir === 'buff' ? '增' : (p.dir === 'nerf' ? '削' : '调')}</span>`;
+  }
+  function laneShort(c) { return c.lanes.map(l => K.lanes[l].replace('路', '') || K.lanes[l]).slice(0, 2).join('·'); }
+  function powerOf(c, i) { return c.lv && c.lv[i] != null ? c.lv[i] : 60; }
+  function champsInLane(lane) { return lane === 'all' ? E.champions : E.champions.filter(c => c.lanes.includes(lane)); }
+
+  /* ---------------- 顶部导航 ---------------- */
+  function onScroll() {
+    if (window.scrollY > 30) topbar.classList.add('scrolled'); else topbar.classList.remove('scrolled');
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
 
   /* ---------------- 滚动显现 ---------------- */
   let revealObserver = null;
   function initReveal() {
-    if (!('IntersectionObserver' in window)) {
-      $$('.reveal').forEach(el => el.classList.add('in'));
-      return;
-    }
+    if (!('IntersectionObserver' in window)) { $$('.reveal').forEach(el => el.classList.add('in')); return; }
     revealObserver = new IntersectionObserver(entries => {
-      entries.forEach(en => {
-        if (en.isIntersecting) {
-          en.target.classList.add('in');
-          revealObserver.unobserve(en.target);
-        }
-      });
-    }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
-    $$('.reveal').forEach(el => {
-      if (!el.classList.contains('in')) revealObserver.observe(el);
-    });
+      entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); revealObserver.unobserve(en.target); } });
+    }, { threshold: 0.06, rootMargin: '0px 0px -20px 0px' });
+    $$('.reveal').forEach(el => { if (!el.classList.contains('in')) revealObserver.observe(el); });
   }
   function observeNew(root) {
-    if (!revealObserver) return;
+    if (!revealObserver) { root.querySelectorAll('.reveal').forEach(el => el.classList.add('in')); return; }
     root.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
   }
 
-  /* ---------------- 顶部导航滚动状态 ---------------- */
-  const topbar = $('#topbar');
-  function onScroll() {
-    if (window.scrollY > 24) topbar.classList.add('scrolled');
-    else topbar.classList.remove('scrolled');
+  /* ---------------- 舞台 ---------------- */
+  function analyzeNow() {
+    if (!state.me || !state.foe) return null;
+    return E.analyze(state.me.id, state.foe.id);
   }
-  window.addEventListener('scroll', onScroll, { passive: true });
 
-  /* ---------------- 英雄卡渲染 ---------------- */
-  function renderSlot(side) {
-    const el = side === 'me' ? slotMe : slotFoe;
-    const champ = side === 'me' ? state.me : state.foe;
-    const isFoe = side === 'foe';
-    if (!champ) {
-      el.className = 'fighter fighter--empty' + (isFoe ? ' fighter--foe' : '');
-      el.innerHTML = `
-        <div class="fighter-empty">
-          <div class="hex-plus${isFoe ? ' hex-plus--foe' : ''}"><span>+</span></div>
-          <div class="empty-title">${isFoe ? '选择对线英雄' : '选择你的英雄'}</div>
-          <div class="empty-sub">${isFoe ? '点击挑选你要面对的对手' : '点击挑选你要上场的英雄'}</div>
-        </div>`;
-      el.setAttribute('aria-label', isFoe ? '选择对线英雄' : '选择你的英雄');
-      return;
-    }
-    const cls = K.classes[champ.cls];
-    const lanes = champ.lanes.map(l => `<span class="pill ${isFoe ? 'pill--red' : 'pill--teal'}">${K.lanes[l]}</span>`).join('');
-    el.className = 'fighter fighter--picked ' + (isFoe ? 'fighter--foe' : 'fighter--me');
-    el.setAttribute('aria-label', `${champ.name}，点击更换英雄`);
-    el.innerHTML = `
-      <img class="fighter-art" src="${splashUrl(champ.id)}" alt="${esc(champ.name)} 原画" loading="eager" onerror="this.onerror=null;this.src='${loadingUrl(champ.id)}'">
-      <div class="fighter-shade"></div>
-      <div class="fighter-top">
-        <span class="side-tag ${isFoe ? 'side-tag--foe' : ''}">${isFoe ? 'ENEMY · 对线英雄' : 'YOUR PICK · 我的英雄'}</span>
-      </div>
-      <div class="fighter-info">
-        <div class="fighter-name">${esc(champ.name)}</div>
-        <div class="fighter-title">${esc(champ.title)}</div>
-        <div class="fighter-pills">
-          ${lanes}
+  function renderStage() {
+    const stage = $('#lab');
+    const r = analyzeNow();
+    const artMe = $('#art-me'), artFoe = $('#art-foe');
+    const pickMe = state.me || state.showcase.me;
+    const pickFoe = state.foe || state.showcase.foe;
+
+    artMe.style.backgroundImage = `url("${splashUrl(pickMe.id)}")`;
+    artFoe.style.backgroundImage = `url("${splashUrl(pickFoe.id)}")`;
+    artMe.className = 'stage-art stage-art--me ' + (state.me ? 'is-picked is-tinted-me' : 'is-idle');
+    artFoe.className = 'stage-art stage-art--foe ' + (state.foe ? 'is-picked is-tinted-foe' : 'is-idle');
+    stage.classList.toggle('is-duel', !!(state.me && state.foe));
+
+    ['me', 'foe'].forEach(side => {
+      const champ = state[side];
+      const slot = $(side === 'me' ? '#slot-me' : '#slot-foe');
+      const info = $(side === 'me' ? '#info-me' : '#info-foe');
+      slot.classList.toggle('is-picked', !!champ);
+      if (!champ) { info.hidden = true; info.innerHTML = ''; return; }
+      info.hidden = false;
+      const isFoe = side === 'foe';
+      const cls = K.classes[champ.cls];
+      const lvNow = r ? r.levels : null;
+      const spikes = (champ.sp || []).map(s => `<span class="pill ${isFoe ? 'pill--red' : ''}">L${s.lv} ${esc(s.t)}</span>`).join('');
+      const lanePills = champ.lanes.slice(0, 2).map(l => `<span class="pill pill--gold">${K.lanes[l]}</span>`).join('');
+      const patch = E.patchFor(champ.id);
+      const patchPill = patch && patch.dir !== 'info' ? `<span class="pill ${patch.dir === 'buff' ? '' : 'pill--red'}">${E.patchList().patch} ${DIR_TEXT[patch.dir]}</span>` : '';
+      info.innerHTML = `
+        <span class="side-info-tag">${isFoe ? 'ENEMY PICK · 对线英雄' : 'YOUR PICK · 我的英雄'}</span>
+        <div class="side-info-name">${esc(champ.name)}</div>
+        <div class="side-info-title">${esc(champ.title)}</div>
+        <div class="side-info-pills">
+          ${lanePills}
           <span class="pill ${isFoe ? 'pill--red' : ''}">${cls.name}</span>
-          <span class="pill pill--muted">${DMG_TEXT[champ.dmg] || ''}</span>
+          <span class="pill pill--muted">${DMG_TEXT[champ.dmg] || ''}伤害</span>
+          ${patchPill}
         </div>
-        <button class="fighter-change" type="button" data-change="${side}">
-          <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.6-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.6 5.6L4 16M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="side-info-pills">${spikes}</div>
+        <button class="side-info-change" type="button" data-change="${side}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.6-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.6 5.6L4 16M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           更换英雄
-        </button>
+        </button>`;
+      void lvNow;
+    });
+
+    const statusBox = $('#stage-status');
+    const statusText = $('#status-text');
+    if (state.me && state.foe) {
+      statusBox.classList.add('ready');
+      statusText.textContent = `已就位 · ${r.laneName}对位 · 逐级强弱、质变等级与出装已生成，下滑查看报告`;
+    } else {
+      statusBox.classList.remove('ready');
+      statusText.textContent = state.me ? `已选择 ${state.me.name}，再选择对线英雄即可生成报告` : (state.foe ? `已选择对线英雄 ${state.foe.name}，再选择你的英雄` : '点击左右两侧，分别选择你的英雄与对线对手');
+    }
+  }
+
+  /* ---------------- 英雄卡片 ---------------- */
+  function cardHtml(c, opts) {
+    opts = opts || {};
+    const patch = E.patchFor(c.id);
+    const cls = K.classes[c.cls];
+    const used = !!opts.used;
+    return `
+      <div class="champ-card${opts.picker ? ' champ-card--picker' : ''}${used ? ' champ-card--used' : ''}" data-id="${c.id}" ${opts.attr || 'data-open'}="${c.id}" tabindex="0" role="button" aria-label="${esc(c.name)} ${esc(c.title)}${used ? ' 已被选择' : ''}">
+        <div class="champ-card-media">
+          <img src="${loadingUrl(c.id)}" alt="${esc(c.name)}" loading="lazy" ${fallbackAttr(c.id)}>
+          <div class="champ-card-badges"><span class="cc-lane">${laneShort(c)}</span></div>
+          ${patchBadge(c.id)}
+          ${c.curated ? '<span class="cc-curated">精选</span>' : ''}
+          ${opts.picker ? `<button class="cc-info" type="button" data-info="${c.id}" aria-label="查看 ${esc(c.name)} 详情" title="查看英雄教科书">ⓘ</button>` : ''}
+        </div>
+        <div class="champ-card-info">
+          <div class="champ-card-name">${esc(c.name)}</div>
+          <div class="champ-card-title">${esc(c.title)}</div>
+          <div class="champ-card-foot">
+            <span class="cc-cls">${cls.short}</span>
+            <span class="cc-dmg">${DMG_TEXT[c.dmg] || ''}</span>
+          </div>
+        </div>
       </div>`;
   }
 
-  /* ---------------- 英雄选择弹窗 ---------------- */
-  const LANE_FILTERS = [
-    { k: 'all', label: '全部英雄' },
-    { k: 'top', label: '上路' },
-    { k: 'jungle', label: '打野' },
-    { k: 'mid', label: '中路' },
-    { k: 'bot', label: '下路' },
-    { k: 'support', label: '辅助' }
-  ];
-
-  function renderFilters() {
-    pickerFilters.innerHTML = LANE_FILTERS.map(f =>
-      `<button type="button" class="filter-btn${modalState.lane === f.k ? ' active' : ''}" data-lane="${f.k}">${f.label}</button>`
-    ).join('');
-  }
-
+  /* ---------------- 筛选逻辑 ---------------- */
   function matchQuery(c, q) {
     if (!q) return true;
     const s = q.trim().toLowerCase();
     if (!s) return true;
-    const clsName = K.classes[c.cls].name;
-    return c.name.toLowerCase().includes(s)
-      || c.title.toLowerCase().includes(s)
-      || c.id.toLowerCase().includes(s)
-      || clsName.includes(s)
-      || c.lanes.some(l => K.lanes[l].includes(s));
+    const cls = K.classes[c.cls];
+    const hay = [c.name, c.title, c.id, c.name.toLowerCase(), c.title.toLowerCase(), c.id.toLowerCase(), cls.name, cls.short, c.core || '', c.sum || ''].join(' ').toLowerCase();
+    const laneHit = c.lanes.some(l => K.lanes[l].includes(s) || l.includes(s));
+    // 多关键词：空格分词后需全部命中
+    const words = s.split(/\s+/).filter(Boolean);
+    return laneHit || /上单|中单|下单|打野|辅助|adc|ad|ap/.test(s) && (s === 'adc' ? c.lanes.includes('bot') : true) && words.every(w => hay.includes(w) || laneHit && words.length === 1);
+  }
+  function sortList(list, sort) {
+    const arr = list.slice();
+    if (sort === 'early') arr.sort((a, b) => ((b.lv[0] + b.lv[1] + b.lv[2]) - (a.lv[0] + a.lv[1] + a.lv[2])));
+    else if (sort === 'mid') arr.sort((a, b) => ((b.lv[3] + b.lv[4]) - (a.lv[3] + a.lv[4])));
+    else if (sort === 'late') arr.sort((a, b) => (b.lv[5] - a.lv[5]));
+    else if (sort === 'patch') {
+      const w = { buff: 2, adjust: 1, nerf: 0 };
+      arr.sort((a, b) => {
+        const pa = E.patchFor(a.id), pb = E.patchFor(b.id);
+        const wa = pa ? (w[pa.dir] || 0) : -1, wb = pb ? (w[pb.dir] || 0) : -1;
+        return wb - wa || a.key - b.key;
+      });
+    } else arr.sort((a, b) => a.key - b.key);
+    return arr;
+  }
+  function filterList(cfg, st) {
+    const q = st.query.trim();
+    return sortList(E.champions.filter(c => {
+      if (st.lane !== 'all' && !c.lanes.includes(st.lane)) return false;
+      if (st.cls !== 'all' && c.cls !== st.cls) return false;
+      if (q) {
+        const s = q.toLowerCase();
+        const cls = K.classes[c.cls];
+        const laneText = c.lanes.map(l => K.lanes[l]).join(' ') + ' ' + c.lanes.map(l => l === 'bot' ? 'adc' : (l === 'top' ? '上单' : (l === 'mid' ? '中单' : (l === 'support' ? '辅助' : '打野')))).join(' ');
+        const hay = [c.name, c.title, c.id, c.name.toLowerCase(), c.title.toLowerCase(), c.id.toLowerCase(), cls.name, cls.short, laneText].join(' ').toLowerCase();
+        const words = s.split(/\s+/).filter(Boolean);
+        if (!words.every(w => hay.includes(w))) return false;
+      }
+      return true;
+    }), st.sort || 'key');
   }
 
-  function pickCardHtml(c, side, used) {
-    return `
-      <button type="button" class="pick-card${side === 'foe' ? ' pick-card--foe' : ''}${used ? ' pick-card--used' : ''}" data-pick="${c.id}" ${used ? 'disabled' : ''} title="${esc(c.name)} · ${esc(c.title)}">
-        <img src="${loadingUrl(c.id)}" alt="${esc(c.name)}" loading="lazy" ${fallbackAttr(c.id)}>
-        <span class="pick-tag">${K.classes[c.cls].short} · ${K.lanes[c.lanes[0]]}</span>
-        <span class="pick-name"><strong>${esc(c.name)}</strong><small>${esc(c.title)}</small></span>
-      </button>`;
+  function laneTabsHtml(st, idAttr) {
+    const lanes = [{ k: 'all', label: '全部' }, { k: 'top', label: '上路' }, { k: 'jungle', label: '打野' }, { k: 'mid', label: '中路' }, { k: 'bot', label: '下路' }, { k: 'support', label: '辅助' }];
+    return lanes.map(l => {
+      const n = champsInLane(l.k).length;
+      return `<button type="button" class="lane-tab${st.lane === l.k ? ' active' : ''}" data-${idAttr}="${l.k}" role="tab" aria-selected="${st.lane === l.k}">${LANE_ICON[l.k] || '◈'} ${l.label} <em>${n}</em></button>`;
+    }).join('');
+  }
+  function classChipsHtml(st, idAttr) {
+    return `<button type="button" class="cls-chip${st.cls === 'all' ? ' active' : ''}" data-${idAttr}="all">全部职业</button>` +
+      E.classOrder.map(k => `<button type="button" class="cls-chip${st.cls === k ? ' active' : ''}" data-${idAttr}="${k}">${K.classes[k].name}</button>`).join('');
   }
 
+  /* ---------------- 英雄选择弹窗（英雄大全） ---------------- */
   function renderPicker() {
-    const side = modalState.side;
-    const otherId = side === 'me' ? state.foe : state.me;
-    const q = modalState.query.trim();
-    const lane = modalState.lane;
-    const list = E.champions.filter(c => (lane === 'all' || c.lanes.includes(lane)) && matchQuery(c, q));
+    const side = pickerState.side;
+    const otherId = side === 'me' ? (state.foe && state.foe.id) : (state.me && state.me.id);
+    $('#picker-lanes').innerHTML = laneTabsHtml(pickerState, 'plane');
+    $('#picker-classes').innerHTML = classChipsHtml(pickerState, 'pcls');
+    const q = pickerState.query.trim();
+    const list = filterList(null, pickerState).filter(c => c.id !== otherId);
     let html = '';
-    if (!q && lane === 'all') {
+    if (!q && pickerState.lane === 'all' && pickerState.cls === 'all') {
       const recent = getRecent().map(id => E.champMap[id]).filter(Boolean).filter(c => c.id !== otherId);
       if (recent.length) {
-        html += `<div class="picker-section-label">最近使用</div>` + recent.map(c => pickCardHtml(c, side, false)).join('');
-        html += `<div class="picker-section-label">全部英雄 · ${E.champions.length}</div>`;
-        html += E.champions.map(c => pickCardHtml(c, side, c.id === otherId)).join('');
-      } else {
-        html += E.champions.map(c => pickCardHtml(c, side, c.id === otherId)).join('');
+        html += `<div class="picker-section-label">最近使用</div>` + recent.map(c => cardHtml(c, { picker: true })).join('');
       }
+      html += `<div class="picker-section-label">全部英雄 · ${list.length}</div>` + list.map(c => cardHtml(c, { picker: true })).join('');
     } else {
-      html += list.length
-        ? list.map(c => pickCardHtml(c, side, c.id === otherId)).join('')
-        : `<div class="picker-empty">没有找到匹配「${esc(q)}」的英雄，换个关键词试试。</div>`;
+      html += list.length ? list.map(c => cardHtml(c, { picker: true })).join('') : `<div class="picker-empty">没有找到匹配「${esc(q)}」的英雄，换个关键词或筛选条件试试。</div>`;
     }
-    pickerGrid.innerHTML = html;
-    pickerGrid.scrollTop = 0;
-    pickerCount.textContent = `共 ${list.length} 位英雄${lane !== 'all' ? ' · ' + K.lanes[lane] : ''}${otherId ? ' · 已选对位英雄不可重复选择' : ''}`;
-    pickerClear.hidden = !q;
+    $('#picker-grid').innerHTML = html;
+    $('#picker-grid').scrollTop = 0;
+    const cnt = $('#picker-count');
+    cnt.textContent = `共 ${list.length} 位英雄${pickerState.lane !== 'all' ? ' · ' + K.lanes[pickerState.lane] : ''}${pickerState.cls !== 'all' ? ' · ' + K.classes[pickerState.cls].name : ''}${q ? ' · 搜索“' + q + '”' : ''}${otherId ? ' · 已选对手不可重复选择' : ''}`;
+    $('#picker-clear').hidden = !q;
   }
 
   function openPicker(side) {
-    modalState.side = side;
-    modalState.lane = 'all';
-    modalState.query = '';
-    pickerSide.textContent = side === 'me' ? '我方视角 · YOUR PICK' : '对手视角 · ENEMY PICK';
-    pickerTitle.textContent = side === 'me' ? '选择你的英雄' : '选择对线英雄';
-    pickerSearch.value = '';
-    renderFilters();
+    pickerState.side = side;
+    pickerState.lane = 'all'; pickerState.cls = 'all'; pickerState.query = '';
+    const sideEl = $('#picker-side');
+    sideEl.textContent = side === 'me' ? 'YOUR PICK · 我方视角' : 'ENEMY PICK · 对手视角';
+    sideEl.className = 'picker-side' + (side === 'foe' ? ' picker-side--foe' : '');
+    $('#picker-title').textContent = side === 'me' ? '英雄大全 · 选择你的英雄' : '英雄大全 · 选择对线英雄';
+    $('#picker-search').value = '';
     renderPicker();
     picker.hidden = false;
     pickerOpen = true;
     document.body.style.overflow = 'hidden';
-    setTimeout(() => pickerSearch.focus(), 40);
+    setTimeout(() => { try { $('#picker-search').focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 60);
   }
   function closePicker() {
-    picker.hidden = true;
-    pickerOpen = false;
-    document.body.style.overflow = '';
+    picker.hidden = true; pickerOpen = false;
+    if (!detailOpen) document.body.style.overflow = '';
   }
 
-  /* ---------------- 状态与报告 ---------------- */
-  function updateUrl() {
-    const url = new URL(location.href);
-    if (state.me && state.foe) {
-      url.searchParams.set('me', state.me.id);
-      url.searchParams.set('vs', state.foe.id);
-    } else {
-      url.searchParams.delete('me');
-      url.searchParams.delete('vs');
-    }
-    history.replaceState(null, '', url.toString());
+  /* ---------------- 英雄详情 ---------------- */
+  function renderDetail(id) {
+    const c = E.champMap[id];
+    if (!c) return;
+    const cls = K.classes[c.cls];
+    const patch = E.patchFor(id);
+    const lvCells = E.levels.map((L, i) => {
+      const isSp = (c.sp || []).some(s => s.lv === L.lv);
+      return `<div class="detail-lv-item${isSp ? ' is-spike' : ''}">
+        <b>${L.short}${isSp ? ' ★' : ''}</b><strong>${powerOf(c, i)}</strong>
+        <div class="detail-lv-bar"><i style="width:${powerOf(c, i)}%"></i></div>
+      </div>`;
+    }).join('');
+    const spHtml = (c.sp || []).map(s => `<div class="detail-sp-item"><b>L${s.lv} ${esc(s.t)}</b>${esc(s.d)}</div>`).join('');
+    const b = c.build;
+    const patchHtml = patch ? `
+      <div class="detail-sec"><h4>当前版本改动 <small>${esc(E.patchList().patch)} · ${DIR_TEXT[patch.dir]}</small></h4>
+        <div class="detail-patch">
+          ${patch.changes.map(ch => `<div class="patch-change"><i class="d-${ch.dir}">${DIR_ICON[ch.dir] || '•'}</i><span><b>${esc(ch.ability)}</b>${esc(ch.text)}</span></div>`).join('')}
+        </div>
+      </div>` : '';
+    $('#detail-body').innerHTML = `
+      <div class="detail-hero" style="background-image:url('${splashUrl(c.id)}')">
+        <div class="detail-hero-in">
+          <div class="detail-name" id="detail-name">${esc(c.name)}</div>
+          <div class="detail-title">${esc(c.title)}</div>
+          <div class="detail-pills">
+            ${c.lanes.map(l => `<span class="pill pill--gold">${K.lanes[l]}</span>`).join('')}
+            <span class="pill">${cls.name}</span>
+            <span class="pill pill--muted">${DMG_TEXT[c.dmg] || ''}伤害</span>
+            <span class="pill pill--muted">射程 ${c.range}</span>
+            ${c.curated ? '<span class="pill pill--gold">✦ 精选画像</span>' : ''}
+            ${patch && patch.dir !== 'info' ? `<span class="pill ${patch.dir === 'buff' ? '' : 'pill--red'}">${esc(E.patchList().patch)} ${DIR_TEXT[patch.dir]}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="detail-body">
+        <div class="detail-sec">
+          <h4>分等级 1v1 强度 <small>L1 / L2 / L3 / L6 / L11 / L16 · ★ 为质变等级</small></h4>
+          <div class="detail-lv">${lvCells}</div>
+          <div class="detail-sp">${spHtml}</div>
+        </div>
+        <div class="detail-sec">
+          <h4>出装路线 <small>出门装 · 第一次回家小件 · 成装顺序 · 装备质变点</small></h4>
+          <div class="detail-build">
+            <div class="build-col">
+              <div class="build-col-title"><span>Ⅰ</span>出门装</div>
+              <div class="build-item"><div class="build-item-n">${esc(b.start.n)}</div><div class="build-item-d">${esc(b.start.d)}</div></div>
+              <div class="build-col-title" style="margin-top:12px"><span>Ⅱ</span>第一次回家小件</div>
+              <div class="build-item"><div class="build-item-n">${esc(b.recall.n)}</div><div class="build-item-d">${esc(b.recall.d)}</div></div>
+              <div class="boots-line"><b>鞋子：</b>${esc(b.boots)}</div>
+            </div>
+            <div class="build-col">
+              <div class="build-col-title"><span>★</span>成装顺序 · 装备质变点</div>
+              ${b.core.map((it, i) => `<div class="build-item${i === 0 ? ' build-item--spike' : ''}"><div class="build-item-n">${esc(it.n)}${i === 0 ? '<span class="build-item-tag">质变点</span>' : ''}</div><div class="build-item-d">${esc(it.d)}</div></div>`).join('')}
+            </div>
+          </div>
+          <div class="counter-grid">
+            ${[['vsAd', '针对高 AD / 普攻'], ['vsAp', '针对高 AP'], ['vsCC', '针对强控制'], ['vsHeal', '针对高回复']].map(([k, label]) => `<div class="counter-card"><div class="counter-k">${label}</div><div class="counter-n">${esc(b[k].n)}</div><div class="counter-d">${esc(b[k].d)}</div></div>`).join('')}
+          </div>
+        </div>
+        <div class="detail-sec">
+          <h4>对线技巧 <small>本命要点 · 核心连招 · 召唤师技能</small></h4>
+          <ul class="detail-list">
+            ${(c.tips || []).map(t => `<li>${esc(t)}</li>`).join('')}
+            <li><b style="color:var(--gold-2)">核心连招：</b>${esc(c.combo || '—')}</li>
+            <li><b style="color:var(--gold-2)">推荐召唤师技能：</b>${esc(c.sum || '—')} · <b style="color:var(--gold-2)">参考出装：</b>${esc(c.core || '—')}</li>
+          </ul>
+        </div>
+        ${patchHtml}
+        <div class="detail-actions">
+          <button type="button" class="btn btn--gold" data-set-side="me">设为我的英雄</button>
+          <button type="button" class="btn" data-set-side="foe">设为对线英雄</button>
+          <button type="button" class="btn" data-close-detail="1">关闭</button>
+        </div>
+      </div>`;
+    $('#detail-body').scrollTop = 0;
+    const panel = detail.querySelector('.detail-panel');
+    if (panel) panel.scrollTop = 0;
   }
 
-  function updateStatus() {
-    if (state.me && state.foe) {
-      statusBox.classList.add('ready');
-      const lane = E.analyze(state.me.id, state.foe.id).laneName;
-      statusText.textContent = `已就位 · ${lane}对位 · 对位报告已生成，下滑查看`;
-    } else {
-      statusBox.classList.remove('ready');
-      statusText.textContent = state.me ? `已选择 ${state.me.name}，再选择对线英雄即可生成报告` : (state.foe ? `已选择对线英雄 ${state.foe.name}，再选择你的英雄` : '双方英雄就位后，将自动生成对位报告');
-    }
+  function openDetail(id, ctx) {
+    if (!E.champMap[id]) return;
+    detailState = { id, ctx: ctx || (pickerOpen ? pickerState.side : null) };
+    renderDetail(id);
+    detail.hidden = false;
+    detailOpen = true;
+    document.body.style.overflow = 'hidden';
   }
-
-  function pickChampion(id) {
+  function closeDetail() {
+    detail.hidden = true; detailOpen = false;
+    if (!pickerOpen) document.body.style.overflow = '';
+  }
+  function applyPick(side, id) {
     const champ = E.champMap[id];
     if (!champ) return;
-    const side = modalState.side;
-    if ((side === 'me' && state.foe && state.foe.id === id) || (side === 'foe' && state.me && state.me.id === id)) {
-      toast('双方不能选择同一位英雄');
-      return;
-    }
+    const other = side === 'me' ? state.foe : state.me;
+    if (other && other.id === id) { toast('双方不能选择同一位英雄'); return; }
     state[side] = champ;
     pushRecent(id);
-    closePicker();
-    renderSlot(side);
+    closeDetail();
+    if (pickerOpen) closePicker();
+    renderStage();
     updateUrl();
-    updateStatus();
-    if (state.me && state.foe) {
-      runAnalysis({ scroll: true });
-    } else {
-      showEmptyReport();
-    }
+    if (state.me && state.foe) runAnalysis({ scroll: true });
+    else { reportBody.hidden = true; reportBody.innerHTML = ''; reportEmpty.hidden = false; }
   }
 
-  function showEmptyReport() {
-    reportBody.hidden = true;
-    reportBody.innerHTML = '';
-    reportEmpty.hidden = false;
-  }
-
-  function runAnalysis(opts) {
-    opts = opts || {};
-    if (!state.me || !state.foe) return;
-    const r = E.analyze(state.me.id, state.foe.id);
-    if (!r) return;
-    renderReport(r);
-    reportEmpty.hidden = true;
-    reportBody.hidden = false;
-    animateBars();
-    observeNew(reportBody);
-    if (opts.scroll) {
-      setTimeout(() => {
-        const top = reportBody.getBoundingClientRect().top + window.scrollY - 78;
-        window.scrollTo({ top, behavior: 'smooth' });
-      }, 120);
-    }
-  }
-
-  function animateBars() {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        reportBody.querySelectorAll('.odds-fill').forEach(el => { el.style.width = el.dataset.w + '%'; });
-        reportBody.querySelectorAll('.phase-bar-fill').forEach(el => {
-          if (el.dataset.neg === '1') { el.style.left = (50 - Number(el.dataset.pct)) + '%'; el.style.width = el.dataset.pct + '%'; }
-          else { el.style.left = '50%'; el.style.width = el.dataset.pct + '%'; }
-        });
-      });
-    });
+  /* ---------------- 对位报告 ---------------- */
+  function updateUrl() {
+    const url = new URL(location.href);
+    if (state.me && state.foe) { url.searchParams.set('me', state.me.id); url.searchParams.set('vs', state.foe.id); }
+    else { url.searchParams.delete('me'); url.searchParams.delete('vs'); }
+    history.replaceState(null, '', url.toString());
   }
 
   function renderReport(r) {
     const A = r.A, B = r.B;
     const aCls = K.classes[A.cls], bCls = K.classes[B.cls];
+    const lvRows = r.levels.map(row => {
+      const spikeTags = [];
+      if (row.aSpike) spikeTags.push(`<span class="spike-tag spike-tag--me">${esc(A.name)} L${row.aSpike.lv} ${esc(row.aSpike.t)}</span>`);
+      if (row.bSpike) spikeTags.push(`<span class="spike-tag spike-tag--foe">${esc(B.name)} L${row.bSpike.lv} ${esc(row.bSpike.t)}</span>`);
+      return `
+        <article class="lvl-item lvl-item--${row.winner} reveal">
+          <div class="lvl-head">
+            <span class="lvl-badge">${row.short}</span>
+            <span class="lvl-who">${esc(row.who)}</span>
+            <span class="lvl-spikes">${spikeTags.join('')}</span>
+          </div>
+          <div class="lvl-bars">
+            <div class="lvl-bar lvl-bar--me"><span class="lvl-name">${esc(A.name)}</span><div class="lvl-track"><i data-w="${row.aPow}"></i></div><b>${row.aPow}</b></div>
+            <div class="lvl-bar lvl-bar--foe"><span class="lvl-name">${esc(B.name)}</span><div class="lvl-track"><i data-w="${row.bPow}"></i></div><b>${row.bPow}</b></div>
+          </div>
+          <p class="lvl-advice">${esc(row.advice)}</p>
+          ${row.note ? `<p class="lvl-note">${esc(row.note)}</p>` : ''}
+        </article>`;
+    }).join('');
 
     const phaseCards = r.phases.map(p => {
       const pct = Math.min(50, Math.abs(p.score) / 3.4 * 50);
       const neg = p.score < 0;
       return `
         <article class="phase-card ${p.label.k} reveal">
-          <div class="phase-head">
-            <span class="phase-lv">${p.lv}</span>
-            <span class="badge">${p.label.t}</span>
-          </div>
+          <div class="phase-head"><span class="phase-lv">${p.lv}</span><span class="badge ${p.label.k}">${p.label.t}</span></div>
           <div class="phase-name">${p.title}</div>
           <div class="phase-sub">${p.sub}</div>
           <div class="phase-bar"><div class="phase-bar-fill${neg ? ' neg' : ''}" data-pct="${pct.toFixed(1)}" data-neg="${neg ? 1 : 0}"></div></div>
@@ -316,67 +422,67 @@
         </article>`;
     }).join('');
 
-    const tlNodes = r.timeline.map(n => {
-      const sideText = n.side === 'me' ? '你方占优' : (n.side === 'foe' ? '对手占优' : '双方均势');
-      return `
-        <div class="tl-node tl-node--${n.side}">
-          <div class="tl-dot">${n.lv}</div>
-          <div class="tl-card">
-            <div class="tl-name"><strong>${n.name}</strong><span class="tl-badge ${n.label.k}">${sideText}</span></div>
-            <p class="tl-text">${esc(n.text)}</p>
-          </div>
-        </div>`;
-    }).join('');
+    const b = A.build;
+    const coreChain = b.core.map((it, i) => `
+      <div class="build-item${i === 0 ? ' build-item--spike' : ''}">
+        <div class="build-item-n">${esc(it.n)}${i === 0 ? '<span class="build-item-tag">装备质变点</span>' : ''}</div>
+        <div class="build-item-d">${esc(it.d)}</div>
+      </div>`).join('');
+    const counters = r.counterItems.map(c => `
+      <div class="counter-card${c.k === r.pickCounter ? ' is-pick' : ''}">
+        <div class="counter-k"><span>${esc(c.label)}</span>${c.k === r.pickCounter ? '<span class="counter-pick">本局优先</span>' : ''}</div>
+        <div class="counter-n">${esc(c.n)}</div>
+        <div class="counter-d">${esc(c.d)}</div>
+      </div>`).join('');
 
-    const planCards = r.plans.map(p => `
-      <article class="plan-card reveal">
-        <div class="plan-icon">${p.icon}</div>
-        <div>
-          <div class="plan-title">${p.title}</div>
-          <p class="plan-text">${esc(p.text)}</p>
-        </div>
+    const tbCards = r.textbook.map(t => `
+      <article class="tb-card reveal">
+        <div class="tb-icon">${t.icon || '◈'}</div>
+        <div><div class="tb-title">${esc(t.t)}</div><div class="tb-text">${esc(t.d)}</div></div>
       </article>`).join('');
 
-    const tipItems = r.tips.map(t => {
-      const cls = t.t === '对位注意' ? ' tip-item--note' : (t.t === '制胜细节' ? ' tip-item--mu' : '');
-      return `<li class="tip-item${cls}"><span class="tip-tag">${t.t}</span><span class="tip-text">${esc(t.text)}</span></li>`;
-    }).join('');
+    const watchList = r.watch.map(w => `<li class="tip-item">${esc(w)}</li>`).join('');
+    const foeTips = r.theirTips.length
+      ? `<div class="panel panel--foe reveal"><div class="panel-title">⚠ 对手的赢面 · 他可能会这样打你</div><ul class="tips-list">${r.theirTips.map(t => `<li class="tip-item">${esc(t)}</li>`).join('')}</ul></div>`
+      : `<div class="panel reveal"><div class="panel-title">对位数据速览</div><ul class="tips-list">
+          <li class="tip-item">${esc(A.name)}（${aCls.name}）：${esc(aCls.strength)}；短板：${esc(aCls.weakness)}</li>
+          <li class="tip-item">${esc(B.name)}（${bCls.name}）：${esc(bCls.strength)}；短板：${esc(bCls.weakness)}</li>
+          <li class="tip-item">${r.overall >= 0.45 ? `${esc(A.name)} 争取在 15 分钟前把对线优势换成镀层、小龙和先锋。` : (r.overall > -0.45 ? '前 6 级稳住血量，6 级后配合打野打第一波人数差；谁先动谁拿主动权。' : `${esc(A.name)} 以吃经验保发育为主，围绕 6 级、11 级节点呼叫打野反打。`)}</li>
+        </ul></div>`;
 
-    const counterBlock = r.theirTips.length ? `
-      <div class="counter-panel reveal">
-        <h4>⚠ 对手的赢面 · 他可能会这样打你</h4>
-        <ul>${r.theirTips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
-      </div>` : '';
+    const patchRow = (c, p, isFoe) => {
+      if (!p) return '';
+      return `<span class="patch-note patch-note--${p.dir}">${isFoe ? '对手' : '你'} · ${esc(c.name)} 本版本${DIR_TEXT[p.dir]}：${esc(p.changes[0].text.slice(0, 42))}${p.changes[0].text.length > 42 ? '…' : ''}</span>`;
+    };
 
     const profileHtml = (c, cls, isFoe) => {
       const lanes = c.lanes.map(l => `<span class="pill pill--muted">${K.lanes[l]}</span>`).join('');
-      const spikes = r.spikes[isFoe ? 'B' : 'A'].map(s => `<span class="chip${isFoe ? ' chip--foe' : ''}">${s}</span>`).join('');
+      const spikes = (c.sp || []).map(s => `<span class="chip${isFoe ? ' chip--foe' : ''}">L${s.lv} ${esc(s.t)}</span>`).join('');
+      const lvNow = isFoe ? r.levels.map((x, i) => `<div class="prow"><span class="prow-label">${x.short}</span><span class="prow-val">强度 ${x.bPow} · ${esc(x.bSpike ? x.bSpike.t : (x.winner === 'foe' ? '对手占优' : (x.winner === 'me' ? '你占优' : '双方接近')))}</span></div>`).join('')
+        : r.levels.map(x => `<div class="prow"><span class="prow-label">${x.short}</span><span class="prow-val">强度 ${x.aPow} · ${esc(x.aSpike ? x.aSpike.t : (x.winner === 'me' ? '你占优' : (x.winner === 'foe' ? '对手占优' : '双方接近')))}</span></div>`).join('');
       return `
-        <div class="profile${isFoe ? ' profile--foe' : ''}">
+        <div class="profile${isFoe ? ' profile--foe' : ''} reveal">
           <div class="profile-head">
             <img class="profile-art" src="${loadingUrl(c.id)}" alt="${esc(c.name)}" loading="lazy" ${fallbackAttr(c.id)}>
             <div>
               <div class="profile-name">${esc(c.name)}</div>
               <div class="profile-sub">${esc(c.title)}</div>
-              <div class="profile-pills">
-                <span class="pill">${K.classes[c.cls].name}</span>
-                ${lanes}
-                <span class="pill pill--muted">${DMG_TEXT[c.dmg] || ''}</span>
-              </div>
+              <div class="profile-pills"><span class="pill">${cls.name}</span>${lanes}<span class="pill pill--muted">${DMG_TEXT[c.dmg] || ''}伤害</span></div>
             </div>
           </div>
           <div class="profile-rows">
-            <div class="prow"><span class="prow-label">参考出装</span><span class="prow-val">${esc(c.core || cls.core)}</span></div>
-            <div class="prow"><span class="prow-label">召唤师技能</span><span class="prow-val">${esc(c.sum || cls.sum)}</span></div>
+            <div class="prow"><span class="prow-label">质变点</span><span class="prow-val">${spikes}</span></div>
+            <div class="prow"><span class="prow-label">装备质变</span><span class="prow-val">${esc(c.item.n)}：${esc(c.item.d)}</span></div>
+            ${lvNow}
+            <div class="prow"><span class="prow-label">召唤师技能</span><span class="prow-val">${esc(c.sum || '')}</span></div>
             <div class="prow"><span class="prow-label">核心连招</span><span class="prow-val">${esc(c.combo)}</span></div>
-            <div class="prow"><span class="prow-label">强势期</span><span class="prow-val">${spikes}</span></div>
           </div>
         </div>`;
     };
 
     const sourcePill = r.curated
-      ? `<span class="pill pill--teal">✦ 精选对位笔记</span>`
-      : `<span class="pill pill--muted">智能推演</span>`;
+      ? `<span class="pill">✦ 精选对位笔记${r.hasNotes ? ' + 分级教科书' : ''}</span>`
+      : `<span class="pill pill--muted">按英雄画像与等级曲线推演</span>`;
 
     reportBody.innerHTML = `
       <div class="report-head reveal">
@@ -384,25 +490,17 @@
           <div class="eyebrow"><i></i>MATCHUP REPORT · 对位报告</div>
           <h2 class="report-title">${esc(A.name)}<i>VS</i>${esc(B.name)}</h2>
           <div class="report-meta">
-            <span class="pill">${r.laneName}对位</span>
+            <span class="pill pill--gold">${r.laneName}对位</span>
             ${r.sharedLane ? '' : `<span class="pill pill--muted">跨分路参考 · ${esc(A.name)} 主打${K.lanes[A.lanes[0]]}</span>`}
             ${sourcePill}
             <span class="pill pill--muted">S16 · ${VERSION}</span>
+            ${E.patchList().patch ? `<span class="pill pill--gold">补丁 ${esc(E.patchList().patch)}</span>` : ''}
           </div>
         </div>
         <div class="report-tools">
-          <button class="btn" type="button" data-act="copy">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            复制链接
-          </button>
-          <button class="btn" type="button" data-act="swap">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            交换先后手
-          </button>
-          <button class="btn" type="button" data-act="random">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/></svg>
-            随机一组
-          </button>
+          <button class="btn" type="button" data-act="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>复制链接</button>
+          <button class="btn" type="button" data-act="swap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>交换先后手</button>
+          <button class="btn" type="button" data-act="random"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/></svg>随机一组</button>
         </div>
       </div>
 
@@ -415,97 +513,186 @@
             <div class="odds-names"><span>${esc(A.name)}</span><span>${esc(B.name)}</span></div>
             <div class="odds-bar"><div class="odds-fill" data-w="${r.winRate}"></div><div class="odds-mid"></div></div>
             <div class="odds-nums"><span>${r.winRate}%</span><span>${100 - r.winRate}%</span></div>
-            <div class="odds-note">* 胜率估算基于英雄原型克制、成长曲线与英雄机制推演，仅供对线参考</div>
+            <div class="odds-note">* 对位倾向由 1/2/3/6/11/16 级强度曲线、英雄原型克制与精选对位笔记综合推演，仅供对线参考</div>
           </div>
         </div>
         <div class="verdict-side">
           <p class="verdict-summary">${esc(r.summary)}</p>
           <div class="spike-row">
-            <div class="spike-group"><span class="spike-label">你的强势期</span><div class="spike-chips">${r.spikes.A.map(s => `<span class="chip">${s}</span>`).join('')}</div></div>
-            <div class="spike-group"><span class="spike-label">对手强势期</span><div class="spike-chips">${r.spikes.B.map(s => `<span class="chip chip--foe">${s}</span>`).join('')}</div></div>
+            <div class="spike-group"><span class="spike-label">你的质变等级</span><div class="spike-chips">${(A.sp || []).map(s => `<span class="chip">L${s.lv} ${esc(s.t)}</span>`).join('') || '<span class="chip">L6 之后</span>'}</div></div>
+            <div class="spike-group"><span class="spike-label">对手质变等级</span><div class="spike-chips">${(B.sp || []).map(s => `<span class="chip chip--foe">L${s.lv} ${esc(s.t)}</span>`).join('') || '<span class="chip chip--foe">L6 之后</span>'}</div></div>
+            ${r.patchA || r.patchB ? `<div class="spike-group"><span class="spike-label">本版本改动</span><div class="spike-chips">${patchRow(A, r.patchA, false)}${patchRow(B, r.patchB, true)}</div></div>` : ''}
           </div>
         </div>
       </section>
 
+      <h3 class="sec-title reveal">逐级强弱对比 <small>1 级 · 2 级 · 3 级 · 6 级 · 11 级 · 16 级 —— 谁强、强在哪、该怎么打</small></h3>
+      <div class="lvl-list">${lvRows}</div>
+
       <h3 class="sec-title reveal">三阶段走势 <small>对线期 · 节奏期 · 决胜期</small></h3>
       <div class="phase-grid">${phaseCards}</div>
 
-      <h3 class="sec-title reveal">对线节奏时间轴 <small>什么时间，该干什么</small></h3>
-      <div class="timeline reveal"><div class="tl-nodes">${tlNodes}</div></div>
-
-      <h3 class="sec-title reveal">对线思路</h3>
-      <div class="plans">${planCards}</div>
-
-      <h3 class="sec-title reveal">实战技巧 <small>本命要点 · 对位注意 · 制胜细节</small></h3>
-      <div class="two-col">
-        <div class="panel reveal">
-          <div class="panel-title">给你的对位建议</div>
-          <ul class="tips-list">${tipItems}</ul>
-          ${counterBlock}
+      <h3 class="sec-title reveal">装备与小件选择 <small>出门装 · 第一次回家小件 · 成装顺序 · 出完哪件开始强 · 针对装怎么换</small></h3>
+      <div class="build-top">
+        <div class="spike-card reveal">
+          <div class="spike-card-k">你的装备质变点 · 出完这件开始厉害</div>
+          <div class="spike-card-n">${esc(A.item.n)}</div>
+          <div class="spike-card-d">${esc(A.item.d)}</div>
         </div>
-        <div class="panel reveal">
-          <div class="panel-title">对位数据速览</div>
-          <ul class="tips-list">
-            <li class="tip-item"><span class="tip-tag">对线强度</span><span class="tip-text">${esc(A.name)}（${aCls.name}） vs ${esc(B.name)}（${bCls.name}）：${esc(aCls.strength)} 对上 ${esc(bCls.strength)}。</span></li>
-            <li class="tip-item tip-item--note"><span class="tip-tag">各自短板</span><span class="tip-text">${esc(A.name)}：${esc(aCls.weakness)}；${esc(B.name)}：${esc(bCls.weakness)}。</span></li>
-            <li class="tip-item tip-item--mu"><span class="tip-tag">节奏建议</span><span class="tip-text">${r.overall >= 0.45 ? `${esc(A.name)} 争取在 6-15 分钟把对线优势换成镀层与资源，别把比赛拖进对手的团战节奏。` : (r.overall > -0.45 ? '前 6 级稳住血量，6 级后配合打野打第一波人数差；谁能先动谁拿主动权。' : `${esc(A.name)} 以吃经验、保发育为主，围绕 6 级、11 级大招节点呼叫打野反打，避免单线被打穿。`)}</span></li>
-          </ul>
+        <div class="spike-card spike-card--foe reveal">
+          <div class="spike-card-k">对手的装备质变点 · 他出完这件要小心</div>
+          <div class="spike-card-n">${esc(B.item.n)}</div>
+          <div class="spike-card-d">${esc(B.item.d)}${r.foeBuild ? `<br><span style="color:var(--muted);font-size:12.5px">对手全套：出门 ${esc(r.foeBuild.start.n)} → 回家 ${esc(r.foeBuild.recall.n)} → 核心 ${esc(r.foeBuild.core.map(x => x.n).join(' / '))}</span>` : ''}</div>
         </div>
       </div>
+      ${r.itemNote ? `<div class="item-note reveal"><b>对位装备笔记：</b>${esc(r.itemNote.text)}</div>` : ''}
+      <div class="build-grid">
+        <div class="build-col reveal">
+          <div class="build-col-title"><span>Ⅰ</span>出门装 & 第一次回家小件</div>
+          <div class="build-item"><div class="build-item-n">${esc(b.start.n)}</div><div class="build-item-d">${esc(b.start.d)}</div></div>
+          <div class="build-item"><div class="build-item-n">${esc(b.recall.n)}</div><div class="build-item-d">${esc(b.recall.d)}</div></div>
+          <div class="boots-line"><b>鞋子选择：</b>${esc(b.boots)}</div>
+        </div>
+        <div class="build-col reveal">
+          <div class="build-col-title"><span>★</span>成装顺序 ${A.curated ? '<small style="font-family:var(--font-sans);font-size:11.5px;color:var(--gold-3);font-weight:400">· 精选画像</small>' : ''}</div>
+          ${coreChain}
+        </div>
+      </div>
+      <div class="reveal">
+        <h4 style="font-family:var(--font-serif);font-size:17px;color:var(--gold-1);margin:22px 0 0;letter-spacing:.04em">针对装 · 按对面阵容换装 <small style="font-family:var(--font-sans);font-size:12px;font-weight:400;color:var(--gold-3);margin-left:8px">已按本局对手（${esc(B.name)} · ${DMG_TEXT[B.dmg]}伤害）标出优先项</small></h4>
+        <div class="counter-grid">${counters}</div>
+      </div>
 
-      <h3 class="sec-title reveal">英雄档案 <small>参考出装 · 技能连招 · 强势节点</small></h3>
+      <h3 class="sec-title reveal">对线教科书 <small>换血 · 兵线 · 视野 · 召唤师技能 · 越塔 · 回城 · 英雄细节</small></h3>
+      <div class="tb-grid">${tbCards}</div>
+      <div class="two-col">
+        <div class="panel panel--foe reveal">
+          <div class="panel-title">⚠ 对线期必须警惕的 ${esc(B.name)}</div>
+          <ul class="tips-list">${watchList}</ul>
+        </div>
+        ${foeTips}
+      </div>
+
+      <h3 class="sec-title reveal">英雄档案 <small>质变点 · 装备质变 · 分等级强度 · 连招</small></h3>
       <div class="profiles">${profileHtml(A, aCls, false)}${profileHtml(B, bCls, true)}</div>
 
-      <p class="report-note reveal"><b>温馨提示：</b>本报告是英雄机制、对位克制与成长曲线层面的参考，胜率数字不代表绝对强度；具体数值、出装与版本强弱请以当前补丁和实战为准。当前数据基于 Riot Data Dragon ${VERSION}，共收录 ${E.champions.length} 位英雄。</p>`;
+      <p class="report-note reveal"><b>说明：</b>本报告是英雄机制、等级强度曲线、装备质变点与对位笔记的综合参考，胜率数字不代表绝对强度；具体数值与版本强弱以当前补丁（Data Dragon ${VERSION}${E.patchList().patch ? ' · 补丁 ' + esc(E.patchList().patch) : ''}）和实战为准，共收录 ${E.champions.length} 位英雄。</p>`;
+
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      reportBody.querySelectorAll('.odds-fill').forEach(el => { el.style.width = el.dataset.w + '%'; });
+      reportBody.querySelectorAll('.lvl-track i').forEach(el => { el.style.width = el.dataset.w + '%'; });
+      reportBody.querySelectorAll('.phase-bar-fill').forEach(el => {
+        if (el.dataset.neg === '1') { el.style.left = (50 - Number(el.dataset.pct)) + '%'; el.style.width = el.dataset.pct + '%'; }
+        else { el.style.left = '50%'; el.style.width = el.dataset.pct + '%'; }
+      });
+    }));
+  }
+
+  function runAnalysis(opts) {
+    opts = opts || {};
+    const r = analyzeNow();
+    if (!r) return;
+    renderReport(r);
+    reportEmpty.hidden = true;
+    reportBody.hidden = false;
+    observeNew(reportBody);
+    if (opts.scroll) {
+      setTimeout(() => {
+        const top = reportBody.getBoundingClientRect().top + window.scrollY - 74;
+        window.scrollTo({ top, behavior: 'smooth' });
+      }, 140);
+    }
+  }
+
+  /* ---------------- 版本速报 ---------------- */
+  function renderPatch() {
+    const p = E.patchList();
+    const meta = $('#patch-meta');
+    const body = $('#patch-body');
+    if (!p || !p.champions || !p.champions.length) {
+      meta.innerHTML = '';
+      body.innerHTML = '<div class="patch-empty">暂未获取到版本改动数据，运行 scripts/update-patch.js 即可自动抓取。</div>';
+      return;
+    }
+    const when = p.generatedAt ? new Date(p.generatedAt).toLocaleString('zh-CN', { hour12: false }) : '';
+    meta.innerHTML = `
+      <span class="live-chip"><i></i>自动更新</span>
+      <span>当前补丁 <b>${esc(p.patch)}</b></span>
+      <span>Data Dragon <b>${esc(p.ddragon)}</b></span>
+      <span>抓取时间 ${esc(when)}</span>
+      <a href="${esc(p.source)}" target="_blank" rel="noopener">查看官方 Patch Notes ↗</a>`;
+    const groups = [
+      { k: 'buff', t: '增强 BUFF', list: p.champions.filter(c => c.dir === 'buff') },
+      { k: 'nerf', t: '削弱 NERF', list: p.champions.filter(c => c.dir === 'nerf') },
+      { k: 'adjust', t: '调整 ADJUST', list: p.champions.filter(c => c.dir === 'adjust' || c.dir === 'info') }
+    ];
+    body.innerHTML = `
+      <div class="patch-groups">
+        ${groups.map(g => `
+          <div class="patch-group patch-group--${g.k}">
+            <div class="patch-group-head"><span class="patch-group-title">${g.t}</span><span class="patch-group-count">${g.list.length} 位英雄</span></div>
+            ${g.list.length ? g.list.map(c => {
+              const id = c.id;
+              const max = 3;
+              return `<div class="patch-champ">
+                <div class="patch-champ-head">
+                  ${id ? `<img src="${iconUrl(id)}" alt="${esc(c.nameZh)}" loading="lazy" onerror="this.style.display='none'">` : ''}
+                  <div><div class="patch-champ-name">${esc(c.nameZh)} ${c.titleZh ? `<span class="patch-champ-title">${esc(c.titleZh)}</span>` : ''}</div></div>
+                  ${id ? `<button class="patch-go" type="button" data-open-detail="${id}">看英雄 →</button>` : ''}
+                </div>
+                ${c.changes.slice(0, max).map(ch => `<div class="patch-change"><i class="d-${ch.dir}">${DIR_ICON[ch.dir] || '•'}</i><span><b>${esc(ch.ability)}</b>${esc(ch.text)}</span></div>`).join('')}
+                ${c.changes.length > max ? `<div class="patch-more">还有 ${c.changes.length - max} 条改动…</div>` : ''}
+              </div>`;
+            }).join('') : '<div class="patch-empty">本版本没有该类改动</div>'}
+          </div>`).join('')}
+      </div>
+      ${p.others && p.others.length ? `<div class="patch-others"><b>装备 / 其他改动：</b>${p.others.map(o => `${esc(o.nameZh)}（${DIR_TEXT[o.dir]}）：${o.changes.map(ch => esc(ch.text)).join('；')}`).join(' ｜ ')}</div>` : ''}
+      ${p.statChanges && p.statChanges.length ? `<div class="patch-stat">Data Dragon ${esc(p.ddragon)} 基础属性变化：${p.statChanges.slice(0, 12).map(s => `${esc((E.champMap[s.id] || {}).name || s.id)} ${esc(s.field)} ${esc(s.from)} → ${esc(s.to)}`).join('；')}${p.statChanges.length > 12 ? ' 等 ' + p.statChanges.length + ' 项' : ''}（已同步到英雄数据）</div>` : ''}
+      <div class="patch-foot">版本速报由脚本自动抓取官网 Patch Notes 生成，GitHub Actions 每天定时检查更新并自动提交，无需手动维护。</div>`;
+  }
+
+  /* ---------------- 英雄大全（浏览区） ---------------- */
+  function renderCodex() {
+    $('#codex-lanes').innerHTML = laneTabsHtml(codexState, 'clane');
+    $('#codex-classes').innerHTML = classChipsHtml(codexState, 'ccls');
+    $$('#codex-sort button').forEach(b => b.classList.toggle('active', b.dataset.sort === codexState.sort));
+    const list = filterList(null, codexState);
+    $('#codex-grid').innerHTML = list.length
+      ? list.map(c => cardHtml(c, { attr: 'data-open-detail' })).join('')
+      : `<div class="codex-empty">没有找到匹配「${esc(codexState.query)}」的英雄，换个关键词或筛选条件试试。</div>`;
+    $('#codex-count').textContent = `显示 ${list.length} / ${E.champions.length} 位英雄${codexState.lane !== 'all' ? ' · ' + K.lanes[codexState.lane] : ''}${codexState.cls !== 'all' ? ' · ' + K.classes[codexState.cls].name : ''}${codexState.query.trim() ? ' · 搜索“' + codexState.query.trim() + '”' : ''} · ${SORT_LABEL[codexState.sort]}`;
+    $('#codex-clear').hidden = !codexState.query;
   }
 
   /* ---------------- 动作 ---------------- */
   function swapSides() {
     if (!state.me && !state.foe) return;
     const t = state.me; state.me = state.foe; state.foe = t;
-    renderSlot('me'); renderSlot('foe');
-    updateUrl(); updateStatus();
+    renderStage(); updateUrl();
     if (state.me && state.foe) runAnalysis({ scroll: false });
     toast('已交换先后手');
   }
-
   function shuffle(arr) {
     const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
-
   function randomMatchup() {
     const lanes = ['top', 'mid', 'bot', 'support', 'jungle'];
     const lane = lanes[Math.floor(Math.random() * lanes.length)];
     const pool = shuffle(E.champions.filter(c => c.lanes.includes(lane)));
     if (pool.length < 2) return;
-    state.me = pool[0];
-    state.foe = pool[1];
+    state.me = pool[0]; state.foe = pool[1];
     pushRecent(state.me.id); pushRecent(state.foe.id);
-    renderSlot('me'); renderSlot('foe');
-    updateUrl(); updateStatus();
+    renderStage(); updateUrl();
     runAnalysis({ scroll: true });
-    toast(`随机对位：${state.me.name} vs ${state.foe.name}`);
+    toast(`随机对位：${state.me.name} vs ${state.foe.name}（${K.lanes[lane]}）`);
   }
-
-  function resetAll() {
-    state.me = null; state.foe = null;
-    renderSlot('me'); renderSlot('foe');
-    updateUrl(); updateStatus();
-    showEmptyReport();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
   function copyLink() {
     const url = location.href;
     const done = () => toast('已复制对位链接，发给队友即可查看');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(done).catch(() => legacyCopy(url, done));
-    } else legacyCopy(url, done);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done).catch(() => legacyCopy(url, done));
+    else legacyCopy(url, done);
   }
   function legacyCopy(text, cb) {
     const ta = document.createElement('textarea');
@@ -515,63 +702,105 @@
     document.body.removeChild(ta);
   }
 
-  /* ---------------- 事件绑定 ---------------- */
-  slotMe.addEventListener('click', e => {
-    if (e.target.closest('[data-change]') || !e.target.closest('.fighter-info')) { openPicker('me'); return; }
-    openPicker('me');
-  });
-  slotFoe.addEventListener('click', e => {
-    if (e.target.closest('[data-change]') || !e.target.closest('.fighter-info')) { openPicker('foe'); return; }
-    openPicker('foe');
-  });
-  [slotMe, slotFoe].forEach(el => {
-    el.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(el.dataset.side); }
-    });
-  });
+  function pickChampion(id) {
+    applyPick(pickerState.side, id);
+  }
 
+  /* ---------------- 事件绑定 ---------------- */
+  ['#slot-me', '#slot-foe'].forEach(sel => {
+    const el = $(sel);
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-change]')) { openPicker(el.dataset.side); return; }
+      openPicker(el.dataset.side);
+    });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(el.dataset.side); } });
+  });
   $('#btn-swap').addEventListener('click', swapSides);
   $('#btn-random').addEventListener('click', randomMatchup);
 
   reportBody.addEventListener('click', e => {
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
-    const act = btn.dataset.act;
-    if (act === 'copy') copyLink();
-    else if (act === 'swap') swapSides();
-    else if (act === 'random') randomMatchup();
+    if (btn.dataset.act === 'copy') copyLink();
+    else if (btn.dataset.act === 'swap') swapSides();
+    else if (btn.dataset.act === 'random') randomMatchup();
   });
 
+  /* 选人弹窗 */
   picker.addEventListener('click', e => {
     if (e.target.closest('[data-close]')) { closePicker(); return; }
-    const card = e.target.closest('[data-pick]');
-    if (card && !card.disabled) pickChampion(card.dataset.pick);
+    const info = e.target.closest('[data-info]');
+    if (info) { e.stopPropagation(); openDetail(info.dataset.info); return; }
+    if (e.target.closest('[data-plane]')) { pickerState.lane = e.target.closest('[data-plane]').dataset.plane; renderPicker(); return; }
+    if (e.target.closest('[data-pcls]')) { pickerState.cls = e.target.closest('[data-pcls]').dataset.pcls; renderPicker(); return; }
+    const card = e.target.closest('[data-id]');
+    if (card) pickChampion(card.dataset.id);
   });
-  pickerFilters.addEventListener('click', e => {
-    const btn = e.target.closest('[data-lane]');
-    if (!btn) return;
-    modalState.lane = btn.dataset.lane;
-    renderFilters();
-    renderPicker();
+  picker.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const info = e.target.closest('[data-info]');
+    if (info) { e.preventDefault(); openDetail(info.dataset.info); return; }
+    const card = e.target.closest('[data-id]');
+    if (card) { e.preventDefault(); pickChampion(card.dataset.id); }
   });
-  pickerSearch.addEventListener('input', () => {
-    modalState.query = pickerSearch.value;
-    renderPicker();
-  });
-  pickerSearch.addEventListener('keydown', e => {
+  $('#picker-search').addEventListener('input', e => { pickerState.query = e.target.value; renderPicker(); });
+  $('#picker-search').addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const first = pickerGrid.querySelector('.pick-card:not(.pick-card--used)');
-      if (first) pickChampion(first.dataset.pick);
+      const first = $('#picker-grid .champ-card');
+      if (first) pickChampion(first.dataset.id);
     }
   });
-  pickerClear.addEventListener('click', () => {
-    pickerSearch.value = ''; modalState.query = ''; renderPicker(); pickerSearch.focus();
+  $('#picker-clear').addEventListener('click', () => { $('#picker-search').value = ''; pickerState.query = ''; renderPicker(); $('#picker-search').focus(); });
+
+  /* 详情弹窗 */
+  detail.addEventListener('click', e => {
+    if (e.target.closest('[data-close-detail]')) { closeDetail(); return; }
+    const setBtn = e.target.closest('[data-set-side]');
+    if (setBtn) { applyPick(setBtn.dataset.setSide, detailState.id); }
   });
+
+  /* 英雄大全浏览区 */
+  const codexGrid = $('#codex-grid');
+  codexGrid.addEventListener('click', e => {
+    const card = e.target.closest('[data-open-detail]');
+    if (card) openDetail(card.dataset.openDetail);
+  });
+  codexGrid.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const card = e.target.closest('[data-open-detail]');
+    if (card) { e.preventDefault(); openDetail(card.dataset.openDetail); }
+  });
+  $('#codex-lanes').addEventListener('click', e => {
+    const b = e.target.closest('[data-clane]'); if (!b) return;
+    codexState.lane = b.dataset.clane; renderCodex();
+  });
+  $('#codex-classes').addEventListener('click', e => {
+    const b = e.target.closest('[data-ccls]'); if (!b) return;
+    codexState.cls = b.dataset.ccls; renderCodex();
+  });
+  $('#codex-sort').addEventListener('click', e => {
+    const b = e.target.closest('[data-sort]'); if (!b) return;
+    codexState.sort = b.dataset.sort; renderCodex();
+  });
+  $('#codex-search').addEventListener('input', e => { codexState.query = e.target.value; renderCodex(); });
+  $('#codex-clear').addEventListener('click', () => { $('#codex-search').value = ''; codexState.query = ''; renderCodex(); $('#codex-search').focus(); });
+
+  /* 版本速报 → 详情 */
+  $('#patch-body').addEventListener('click', e => {
+    const b = e.target.closest('[data-open-detail]');
+    if (b) openDetail(b.dataset.openDetail);
+  });
+
+  /* 全局键盘 */
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && pickerOpen) { closePicker(); return; }
-    if (!pickerOpen && e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
-      e.preventDefault(); openPicker(state.me ? (state.foe ? 'me' : 'foe') : 'me');
+    if (e.key === 'Escape') {
+      if (detailOpen) { closeDetail(); return; }
+      if (pickerOpen) { closePicker(); return; }
+    }
+    if (!pickerOpen && !detailOpen && e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      openPicker(state.me ? (state.foe ? 'me' : 'foe') : 'me');
     }
   });
 
@@ -581,42 +810,22 @@
     if (!c) return;
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const ctx = c.getContext('2d');
-    let w = 0, h = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let parts = [];
-    function resize() {
-      w = window.innerWidth; h = window.innerHeight;
-      c.width = Math.floor(w * dpr); c.height = Math.floor(h * dpr);
-      c.style.width = w + 'px'; c.style.height = h + 'px';
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
+    let w = 0, h = 0, parts = [], dpr = Math.min(window.devicePixelRatio || 1, 2);
+    function resize() { w = window.innerWidth; h = window.innerHeight; c.width = Math.floor(w * dpr); c.height = Math.floor(h * dpr); c.style.width = w + 'px'; c.style.height = h + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
     function make() {
       parts = [];
-      const count = Math.max(22, Math.min(54, Math.round(w / 26)));
-      for (let i = 0; i < count; i++) {
-        const teal = Math.random() < 0.22;
-        parts.push({
-          x: Math.random() * w, y: Math.random() * h,
-          r: 0.6 + Math.random() * 1.8,
-          vx: (Math.random() - 0.5) * 0.18,
-          vy: -(0.12 + Math.random() * 0.38),
-          a: 0.12 + Math.random() * 0.4,
-          ph: Math.random() * Math.PI * 2,
-          teal
-        });
-      }
+      const count = Math.max(20, Math.min(46, Math.round(w / 30)));
+      for (let i = 0; i < count; i++) parts.push({ x: Math.random() * w, y: Math.random() * h, r: 0.6 + Math.random() * 1.7, vx: (Math.random() - 0.5) * 0.16, vy: -(0.1 + Math.random() * 0.34), a: 0.1 + Math.random() * 0.34, ph: Math.random() * Math.PI * 2, teal: Math.random() < 0.24 });
     }
     function tick() {
       ctx.clearRect(0, 0, w, h);
       for (const p of parts) {
-        p.x += p.vx + Math.sin(p.ph) * 0.12; p.y += p.vy; p.ph += 0.012;
+        p.x += p.vx + Math.sin(p.ph) * 0.1; p.y += p.vy; p.ph += 0.012;
         if (p.y < -12) { p.y = h + 10; p.x = Math.random() * w; }
-        if (p.x < -12) p.x = w + 10;
-        if (p.x > w + 12) p.x = -10;
-        const alpha = p.a * (0.6 + 0.4 * Math.sin(p.ph * 1.4));
+        if (p.x < -12) p.x = w + 10; if (p.x > w + 12) p.x = -10;
         ctx.beginPath();
-        ctx.fillStyle = p.teal ? `rgba(10,200,185,${alpha})` : `rgba(214,182,116,${alpha})`;
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = p.teal ? `rgba(10,200,185,${p.a * (0.6 + 0.4 * Math.sin(p.ph * 1.4))})` : `rgba(214,182,116,${p.a * (0.6 + 0.4 * Math.sin(p.ph * 1.4))})`;
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
       }
       requestAnimationFrame(tick);
     }
@@ -625,24 +834,44 @@
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { resize(); make(); }, 180); });
   }
 
+  /* ---------------- 运行时检查新版本（仅提示，数据由脚本更新） ---------------- */
+  function checkLiveVersion() {
+    if (!window.fetch) return;
+    fetch('https://ddragon.leagueoflegends.com/api/versions.json', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(v => {
+        if (v && v[0] && v[0] !== VERSION) {
+          const chip = $('#ver-chip');
+          chip.title = `Data Dragon 已更新到 ${v[0]}，本站版本速报将在下次自动更新后同步`;
+          chip.innerHTML = `S16 · ${esc(VERSION)} <span style="color:var(--green)">→ ${esc(v[0])}</span>`;
+        }
+      }).catch(() => { /* 忽略离线/跨域错误 */ });
+  }
+
   /* ---------------- 初始化 ---------------- */
   function init() {
     $('#ver-text').textContent = VERSION;
     $('#foot-ver').textContent = VERSION;
-    renderSlot('me'); renderSlot('foe');
+    $('#codex-total').textContent = E.champions.length;
+
+    const pair = FEATURED[Math.floor(Math.random() * FEATURED.length)];
+    state.showcase.me = E.champMap[pair[0]];
+    state.showcase.foe = E.champMap[pair[1]];
 
     const params = new URLSearchParams(location.search);
     const meId = params.get('me'), vsId = params.get('vs');
     if (meId && vsId && E.champMap[meId] && E.champMap[vsId] && meId !== vsId) {
       state.me = E.champMap[meId];
       state.foe = E.champMap[vsId];
-      renderSlot('me'); renderSlot('foe');
-      updateStatus();
-      runAnalysis({ scroll: false });
     }
+    renderStage();
+    renderPatch();
     initReveal();
+    renderCodex();
+    if (state.me && state.foe) runAnalysis({ scroll: false });
     initEmbers();
     onScroll();
+    checkLiveVersion();
   }
   init();
 })();

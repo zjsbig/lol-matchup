@@ -3,20 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>峡谷对位 · 英雄联盟对线对位分析</title>
-  <meta name="description" content="选择你的英雄与对线对手，立即查看优势判定、三阶段走势、强势时间点、对线思路与实战技巧。覆盖全部 173 位英雄，免登录即开即用。">
+  <title>峡谷对位 · 英雄联盟对线教科书</title>
+  <meta name="description" content="选两个英雄，看懂每一级的强弱：1/2/3/6/11/16 级谁厉害、几级突然变强、出完哪件装备质变、出门装与针对装怎么选、对线怎么打。覆盖全部 173 位英雄，版本改动自动更新。">
   <meta name="theme-color" content="#050a12">
-  <meta property="og:title" content="峡谷对位 · 英雄联盟对线对位分析">
-  <meta property="og:description" content="谁优势？什么时候该干什么？选两个英雄，马上告诉你。">
+  <meta property="og:title" content="峡谷对位 · 英雄联盟对线教科书">
+  <meta property="og:description" content="1 级谁强、2 级谁强、3 级谁强、6 级谁强、出完哪件装备开始强——一页写明白。">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
   <canvas id="embers" aria-hidden="true"></canvas>
-  <div class="bg-hex" aria-hidden="true"></div>
-  <div class="bg-glow bg-glow--a" aria-hidden="true"></div>
-  <div class="bg-glow bg-glow--b" aria-hidden="true"></div>
 
   <header class="topbar" id="topbar">
     <a class="brand" href="#lab" aria-label="峡谷对位首页">
@@ -41,10 +38,11 @@
     <nav class="nav-links" aria-label="主导航">
       <a href="#lab">开始对位</a>
       <a href="#report">对位报告</a>
-      <a href="#how">玩法说明</a>
+      <a href="#patch">版本速报</a>
+      <a href="#codex">英雄大全</a>
     </nav>
     <div class="topbar-right">
-      <span class="ver-chip">S16 · <span id="ver-text">16.24.1</span></span>
+      <span class="ver-chip" id="ver-chip">S16 · <span id="ver-text">16.24.1</span></span>
       <a class="gh-link" href="https://github.com/zjsbig/lol-matchup" target="_blank" rel="noopener" aria-label="GitHub 仓库">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
       </a>
@@ -52,92 +50,123 @@
   </header>
 
   <main>
-    <!-- ===================== 对位舞台 ===================== -->
-    <section class="arena" id="lab">
-      <div class="arena-intro reveal">
-        <div class="eyebrow"><i></i>RIFT MATCHUP LAB · 英雄联盟对线对位分析<i></i></div>
-        <h1>选英雄，看对位，<span class="gold-text">赢在线上</span></h1>
-        <p class="arena-sub">左边选你的英雄，右边选对线对手 —— 谁优势、几级强、什么时候该干什么，一屏看懂。</p>
-      </div>
+    <!-- ===================== 满屏对位舞台 ===================== -->
+    <section class="stage" id="lab" aria-label="选择对位英雄">
+      <div class="stage-art stage-art--me" id="art-me" aria-hidden="true"></div>
+      <div class="stage-art stage-art--foe" id="art-foe" aria-hidden="true"></div>
+      <div class="stage-vignette" aria-hidden="true"></div>
+      <div class="stage-grain" aria-hidden="true"></div>
 
-      <div class="duel">
-        <article class="fighter fighter--empty" id="slot-me" data-side="me" tabindex="0" role="button" aria-label="选择你的英雄">
-          <div class="fighter-empty">
-            <div class="hex-plus"><span>+</span></div>
-            <div class="empty-title">选择你的英雄</div>
-            <div class="empty-sub">点击挑选你要上场的英雄</div>
-          </div>
-        </article>
-
-        <div class="versus">
-          <div class="vs-ring">
-            <span class="vs-text">VS</span>
-          </div>
-          <div class="vs-actions">
-            <button class="btn-icon" id="btn-swap" title="交换先后手" aria-label="交换先后手">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span>交换</span>
-            </button>
-            <button class="btn-icon" id="btn-random" title="随机一组对位" aria-label="随机一组对位">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.4" fill="currentColor"/><circle cx="15" cy="15" r="1.4" fill="currentColor"/><circle cx="15" cy="9" r="1.4" fill="currentColor"/><circle cx="9" cy="15" r="1.4" fill="currentColor"/></svg>
-              <span>随机</span>
-            </button>
-          </div>
+      <div class="stage-center">
+        <div class="stage-head">
+          <div class="eyebrow"><i></i>RIFT MATCHUP CODEX · 对线教科书<i></i></div>
+          <h1>选两个英雄，<span class="gold-text">看懂每一级的强弱</span></h1>
+          <p>1 级谁强 · 2 级谁强 · 3 级谁强 · 6 级谁强 · 出完哪件装备质变 · 怎么打 · 注意什么</p>
         </div>
 
-        <article class="fighter fighter--empty" id="slot-foe" data-side="foe" tabindex="0" role="button" aria-label="选择对线英雄">
-          <div class="fighter-empty">
-            <div class="hex-plus hex-plus--foe"><span>+</span></div>
-            <div class="empty-title">选择对线英雄</div>
-            <div class="empty-sub">点击挑选你要面对的对手</div>
-          </div>
-        </article>
+        <div class="vs-ring" aria-hidden="true"><span>VS</span></div>
+
+        <div class="vs-actions">
+          <button class="vs-btn" id="btn-swap" type="button" title="交换先后手">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            交换
+          </button>
+          <button class="vs-btn" id="btn-random" type="button" title="随机一组对位">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.4" fill="currentColor"/><circle cx="15" cy="15" r="1.4" fill="currentColor"/><circle cx="15" cy="9" r="1.4" fill="currentColor"/><circle cx="9" cy="15" r="1.4" fill="currentColor"/></svg>
+            随机
+          </button>
+        </div>
+
+        <div class="stage-status" id="stage-status">
+          <span class="status-dot"></span><span id="status-text">点击左右两侧，分别选择你的英雄与对线对手</span>
+        </div>
       </div>
 
-      <div class="arena-status reveal" id="arena-status">
-        <span class="status-dot"></span>
-        <span id="status-text">双方英雄就位后，将自动生成对位报告</span>
-      </div>
+      <!-- 左侧：我的英雄 -->
+      <article class="stage-side stage-side--me" id="slot-me" data-side="me" tabindex="0" role="button" aria-label="选择你的英雄">
+        <div class="side-empty">
+          <div class="side-empty-tag">YOUR PICK · 我方视角</div>
+          <div class="side-empty-plus">+</div>
+          <div class="side-empty-title">选择你的英雄</div>
+          <div class="side-empty-sub">打开英雄大全 · 支持分路、职业筛选与搜索</div>
+          <span class="side-empty-btn">进入英雄大全</span>
+        </div>
+        <div class="side-info" id="info-me" hidden></div>
+      </article>
+
+      <!-- 右侧：对线英雄 -->
+      <article class="stage-side stage-side--foe" id="slot-foe" data-side="foe" tabindex="0" role="button" aria-label="选择对线英雄">
+        <div class="side-empty">
+          <div class="side-empty-tag">ENEMY PICK · 对手视角</div>
+          <div class="side-empty-plus">+</div>
+          <div class="side-empty-title">选择对线英雄</div>
+          <div class="side-empty-sub">打开英雄大全 · 挑出你要对线的对手</div>
+          <span class="side-empty-btn">进入英雄大全</span>
+        </div>
+        <div class="side-info" id="info-foe" hidden></div>
+      </article>
+
+      <a class="stage-scroll" href="#report" aria-label="查看对位报告">
+        <span>下滑看对位报告</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
     </section>
 
     <!-- ===================== 对位报告 ===================== -->
     <section class="report" id="report" aria-live="polite">
-      <div class="report-empty reveal" id="report-empty">
-        <div class="report-empty-inner">
-          <div class="ornate-line"><span>◈</span></div>
-          <h2>对位报告尚未生成</h2>
-          <p>在上方分别选择<strong>你的英雄</strong>与<strong>对线英雄</strong>，即可解锁完整分析。</p>
-          <div class="empty-steps">
-            <div><b>I</b><span>选我方英雄</span></div>
-            <div><b>II</b><span>选对线英雄</span></div>
-            <div><b>III</b><span>查看对位报告</span></div>
-          </div>
+      <div class="report-empty" id="report-empty">
+        <div class="ornate-line"><span>◈</span></div>
+        <h2>对位报告尚未生成</h2>
+        <p>在上方左右两侧分别选好<strong>你的英雄</strong>与<strong>对线英雄</strong>，这里会给出：每一级谁强、几级突然变强、出完哪件装备开始厉害、出门装与针对装、完整对线打法。</p>
+        <div class="empty-steps">
+          <div><b>I</b><span>选我方英雄</span></div>
+          <div><b>II</b><span>选对线英雄</span></div>
+          <div><b>III</b><span>逐级看懂对线</span></div>
         </div>
       </div>
       <div id="report-body" hidden></div>
     </section>
 
-    <!-- ===================== 玩法说明 ===================== -->
-    <section class="how" id="how">
-      <h2 class="section-head reveal"><small>HOW IT WORKS</small>三步看懂对位</h2>
-      <div class="how-grid">
-        <div class="how-card reveal">
-          <div class="how-num">I</div>
-          <h3>左右选将</h3>
-          <p>左侧选你的英雄，右侧选对线对手。支持按分路筛选与中英文名搜索，也可以直接点「随机」来一局。</p>
+    <!-- ===================== 版本速报 ===================== -->
+    <section class="patch" id="patch">
+      <div class="sec-head">
+        <div>
+          <div class="eyebrow"><i></i>PATCH REPORT · 版本速报<i></i></div>
+          <h2>谁增强、谁削弱，<span class="gold-text">一屏看清</span></h2>
         </div>
-        <div class="how-card reveal">
-          <div class="how-num">II</div>
-          <h3>看懂判定</h3>
-          <p>综合英雄原型克制、远程/近战关系与三阶段成长曲线给出综合判定；常见热门对位叠加了人工撰写的对位笔记。</p>
+        <div class="patch-meta" id="patch-meta"></div>
+      </div>
+      <div id="patch-body"></div>
+    </section>
+
+    <!-- ===================== 英雄大全 ===================== -->
+    <section class="codex" id="codex">
+      <div class="sec-head">
+        <div>
+          <div class="eyebrow"><i></i>CHAMPION CODEX · 英雄大全<i></i></div>
+          <h2>全部 <span class="gold-text" id="codex-total">173</span> 位英雄，<span class="gold-text">分类检索</span></h2>
         </div>
-        <div class="how-card reveal">
-          <div class="how-num">III</div>
-          <h3>带走打法</h3>
-          <p>报告包含三阶段走势、五个关键时间点、换血与兵线思路、英雄要点与对位注意事项，还能一键复制链接分享给开黑队友。</p>
+        <p class="sec-desc">按分路、职业原型筛选，支持中文名 / 称号 / 英文 ID 搜索；点开任意英雄可看等级强度、质变点、出装路线与对线技巧。</p>
+      </div>
+
+      <div class="codex-tools">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input type="search" id="codex-search" placeholder="搜索英雄：亚索 / 疾风剑豪 / Yasuo / 刺客 / 上单…" autocomplete="off" spellcheck="false">
+          <button class="search-clear" id="codex-clear" type="button" aria-label="清空搜索" hidden>×</button>
+        </div>
+        <div class="codex-sort" id="codex-sort" role="group" aria-label="排序方式">
+          <button type="button" data-sort="key" class="active">默认排序</button>
+          <button type="button" data-sort="early">1-3 级最强</button>
+          <button type="button" data-sort="mid">6-11 级最强</button>
+          <button type="button" data-sort="late">后期最强</button>
+          <button type="button" data-sort="patch">版本增强</button>
         </div>
       </div>
-      <p class="how-note reveal">* 对位结论是机制与节奏层面的参考，不是绝对强度排名；具体数值请以当前补丁和实战为准。</p>
+      <div class="codex-lanes" id="codex-lanes" role="tablist" aria-label="按分路筛选"></div>
+      <div class="codex-classes" id="codex-classes" role="group" aria-label="按职业原型筛选"></div>
+      <div class="codex-meta"><span id="codex-count"></span><span class="codex-hint">点击卡片查看英雄教科书</span></div>
+      <div class="codex-grid" id="codex-grid"></div>
     </section>
   </main>
 
@@ -146,7 +175,7 @@
       <strong>峡谷对位</strong>
       <span>LANE LAB</span>
     </div>
-    <p>非官方粉丝工具，与 Riot Games 无关。英雄联盟及相关素材版权归 Riot Games 所有；英雄数据与图片来自 Data Dragon <span id="foot-ver">16.24.1</span>。</p>
+    <p>非官方粉丝工具，与 Riot Games 无关。英雄联盟及相关素材版权归 Riot Games 所有；英雄数据与图片来自 Data Dragon <span id="foot-ver">16.24.1</span>，版本改动由脚本自动抓取官网 Patch Notes 生成。</p>
     <p class="footer-links">
       <a href="https://github.com/zjsbig/lol-matchup" target="_blank" rel="noopener">GitHub 仓库</a>
       <span>·</span>
@@ -154,25 +183,38 @@
     </p>
   </footer>
 
-  <!-- ===================== 英雄选择弹窗 ===================== -->
+  <!-- ===================== 英雄大全 / 选人弹窗 ===================== -->
   <div class="modal" id="picker" hidden>
     <div class="modal-backdrop" data-close="1"></div>
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="picker-title">
       <div class="picker-head">
         <div class="picker-title-wrap">
           <span class="picker-side" id="picker-side">你的英雄</span>
-          <h2 id="picker-title">选择英雄</h2>
+          <h2 id="picker-title">英雄大全 · 选择英雄</h2>
         </div>
-        <div class="picker-search">
+        <div class="search-box search-box--picker">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <input type="search" id="picker-search" placeholder="搜索英雄名 / 称号 / 英文 ID，如：亚索、疾风剑豪" autocomplete="off" spellcheck="false">
-          <button class="picker-clear" id="picker-clear" aria-label="清空搜索" hidden>×</button>
+          <input type="search" id="picker-search" placeholder="搜索：亚索 / 疾风剑豪 / Yasuo / 刺客 / 上单…" autocomplete="off" spellcheck="false">
+          <button class="search-clear" id="picker-clear" type="button" aria-label="清空搜索" hidden>×</button>
         </div>
-        <button class="picker-close" data-close="1" aria-label="关闭">×</button>
+        <button class="picker-close" data-close="1" type="button" aria-label="关闭">×</button>
       </div>
-      <div class="picker-filters" id="picker-filters" role="tablist" aria-label="按分路筛选"></div>
-      <div class="picker-meta"><span id="picker-count"></span><span class="picker-hint">点击头像选择 · 按 Esc 关闭</span></div>
+      <div class="picker-lanes" id="picker-lanes" role="tablist" aria-label="按分路筛选"></div>
+      <div class="picker-classes" id="picker-classes" role="group" aria-label="按职业筛选"></div>
+      <div class="picker-meta">
+        <span id="picker-count"></span>
+        <span class="picker-hint">点击头像即选 · 卡片右下角 ⓘ 看英雄教科书 · Esc 关闭</span>
+      </div>
       <div class="picker-grid" id="picker-grid"></div>
+    </div>
+  </div>
+
+  <!-- ===================== 英雄详情 ===================== -->
+  <div class="modal modal--detail" id="detail" hidden>
+    <div class="modal-backdrop" data-close-detail="1"></div>
+    <div class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-name">
+      <button class="picker-close detail-close" data-close-detail="1" type="button" aria-label="关闭">×</button>
+      <div id="detail-body"></div>
     </div>
   </div>
 
@@ -180,6 +222,8 @@
 
   <script src="assets/js/data/champions.js"></script>
   <script src="assets/js/data/knowledge.js"></script>
+  <script src="assets/js/data/munotes.js"></script>
+  <script src="assets/js/data/patch.js"></script>
   <script src="assets/js/engine.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
