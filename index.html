@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>峡谷对位 · 英雄联盟对线对位分析</title>
+  <meta name="description" content="选择你的英雄与对线对手，立即查看优势判定、三阶段走势、强势时间点、对线思路与实战技巧。覆盖全部 173 位英雄，免登录即开即用。">
+  <meta name="theme-color" content="#050a12">
+  <meta property="og:title" content="峡谷对位 · 英雄联盟对线对位分析">
+  <meta property="og:description" content="谁优势？什么时候该干什么？选两个英雄，马上告诉你。">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <canvas id="embers" aria-hidden="true"></canvas>
+  <div class="bg-hex" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow--a" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow--b" aria-hidden="true"></div>
+
+  <header class="topbar" id="topbar">
+    <a class="brand" href="#lab" aria-label="峡谷对位首页">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+        <defs>
+          <linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#f0e6d2"/>
+            <stop offset="0.55" stop-color="#c8aa6e"/>
+            <stop offset="1" stop-color="#785a28"/>
+          </linearGradient>
+        </defs>
+        <path d="M24 2 43 13v22L24 46 5 35V13z" fill="none" stroke="url(#gGold)" stroke-width="2.2"/>
+        <path d="M24 9 37 16.5v15L24 39 11 31.5v-15z" fill="rgba(200,170,110,.08)" stroke="url(#gGold)" stroke-width="1"/>
+        <path d="M17 31 31 17M31 31 17 17" stroke="url(#gGold)" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="24" cy="24" r="3" fill="#0ac8b9"/>
+      </svg>
+      <span class="brand-text">
+        <strong>峡谷对位</strong>
+        <small>LANE LAB</small>
+      </span>
+    </a>
+    <nav class="nav-links" aria-label="主导航">
+      <a href="#lab">开始对位</a>
+      <a href="#report">对位报告</a>
+      <a href="#how">玩法说明</a>
+    </nav>
+    <div class="topbar-right">
+      <span class="ver-chip">S16 · <span id="ver-text">16.24.1</span></span>
+      <a class="gh-link" href="https://github.com/zjsbig/lol-matchup" target="_blank" rel="noopener" aria-label="GitHub 仓库">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===================== 对位舞台 ===================== -->
+    <section class="arena" id="lab">
+      <div class="arena-intro reveal">
+        <div class="eyebrow"><i></i>RIFT MATCHUP LAB · 英雄联盟对线对位分析<i></i></div>
+        <h1>选英雄，看对位，<span class="gold-text">赢在线上</span></h1>
+        <p class="arena-sub">左边选你的英雄，右边选对线对手 —— 谁优势、几级强、什么时候该干什么，一屏看懂。</p>
+      </div>
+
+      <div class="duel">
+        <article class="fighter fighter--empty" id="slot-me" data-side="me" tabindex="0" role="button" aria-label="选择你的英雄">
+          <div class="fighter-empty">
+            <div class="hex-plus"><span>+</span></div>
+            <div class="empty-title">选择你的英雄</div>
+            <div class="empty-sub">点击挑选你要上场的英雄</div>
+          </div>
+        </article>
+
+        <div class="versus">
+          <div class="vs-ring">
+            <span class="vs-text">VS</span>
+          </div>
+          <div class="vs-actions">
+            <button class="btn-icon" id="btn-swap" title="交换先后手" aria-label="交换先后手">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>交换</span>
+            </button>
+            <button class="btn-icon" id="btn-random" title="随机一组对位" aria-label="随机一组对位">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.4" fill="currentColor"/><circle cx="15" cy="15" r="1.4" fill="currentColor"/><circle cx="15" cy="9" r="1.4" fill="currentColor"/><circle cx="9" cy="15" r="1.4" fill="currentColor"/></svg>
+              <span>随机</span>
+            </button>
+          </div>
+        </div>
+
+        <article class="fighter fighter--empty" id="slot-foe" data-side="foe" tabindex="0" role="button" aria-label="选择对线英雄">
+          <div class="fighter-empty">
+            <div class="hex-plus hex-plus--foe"><span>+</span></div>
+            <div class="empty-title">选择对线英雄</div>
+            <div class="empty-sub">点击挑选你要面对的对手</div>
+          </div>
+        </article>
+      </div>
+
+      <div class="arena-status reveal" id="arena-status">
+        <span class="status-dot"></span>
+        <span id="status-text">双方英雄就位后，将自动生成对位报告</span>
+      </div>
+    </section>
+
+    <!-- ===================== 对位报告 ===================== -->
+    <section class="report" id="report" aria-live="polite">
+      <div class="report-empty reveal" id="report-empty">
+        <div class="report-empty-inner">
+          <div class="ornate-line"><span>◈</span></div>
+          <h2>对位报告尚未生成</h2>
+          <p>在上方分别选择<strong>你的英雄</strong>与<strong>对线英雄</strong>，即可解锁完整分析。</p>
+          <div class="empty-steps">
+            <div><b>I</b><span>选我方英雄</span></div>
+            <div><b>II</b><span>选对线英雄</span></div>
+            <div><b>III</b><span>查看对位报告</span></div>
+          </div>
+        </div>
+      </div>
+      <div id="report-body" hidden></div>
+    </section>
+
+    <!-- ===================== 玩法说明 ===================== -->
+    <section class="how" id="how">
+      <h2 class="section-head reveal"><small>HOW IT WORKS</small>三步看懂对位</h2>
+      <div class="how-grid">
+        <div class="how-card reveal">
+          <div class="how-num">I</div>
+          <h3>左右选将</h3>
+          <p>左侧选你的英雄，右侧选对线对手。支持按分路筛选与中英文名搜索，也可以直接点「随机」来一局。</p>
+        </div>
+        <div class="how-card reveal">
+          <div class="how-num">II</div>
+          <h3>看懂判定</h3>
+          <p>综合英雄原型克制、远程/近战关系与三阶段成长曲线给出综合判定；常见热门对位叠加了人工撰写的对位笔记。</p>
+        </div>
+        <div class="how-card reveal">
+          <div class="how-num">III</div>
+          <h3>带走打法</h3>
+          <p>报告包含三阶段走势、五个关键时间点、换血与兵线思路、英雄要点与对位注意事项，还能一键复制链接分享给开黑队友。</p>
+        </div>
+      </div>
+      <p class="how-note reveal">* 对位结论是机制与节奏层面的参考，不是绝对强度排名；具体数值请以当前补丁和实战为准。</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-brand">
+      <strong>峡谷对位</strong>
+      <span>LANE LAB</span>
+    </div>
+    <p>非官方粉丝工具，与 Riot Games 无关。英雄联盟及相关素材版权归 Riot Games 所有；英雄数据与图片来自 Data Dragon <span id="foot-ver">16.24.1</span>。</p>
+    <p class="footer-links">
+      <a href="https://github.com/zjsbig/lol-matchup" target="_blank" rel="noopener">GitHub 仓库</a>
+      <span>·</span>
+      <a href="#lab">回到顶部</a>
+    </p>
+  </footer>
+
+  <!-- ===================== 英雄选择弹窗 ===================== -->
+  <div class="modal" id="picker" hidden>
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+      <div class="picker-head">
+        <div class="picker-title-wrap">
+          <span class="picker-side" id="picker-side">你的英雄</span>
+          <h2 id="picker-title">选择英雄</h2>
+        </div>
+        <div class="picker-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input type="search" id="picker-search" placeholder="搜索英雄名 / 称号 / 英文 ID，如：亚索、疾风剑豪" autocomplete="off" spellcheck="false">
+          <button class="picker-clear" id="picker-clear" aria-label="清空搜索" hidden>×</button>
+        </div>
+        <button class="picker-close" data-close="1" aria-label="关闭">×</button>
+      </div>
+      <div class="picker-filters" id="picker-filters" role="tablist" aria-label="按分路筛选"></div>
+      <div class="picker-meta"><span id="picker-count"></span><span class="picker-hint">点击头像选择 · 按 Esc 关闭</span></div>
+      <div class="picker-grid" id="picker-grid"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/js/data/champions.js"></script>
+  <script src="assets/js/data/knowledge.js"></script>
+  <script src="assets/js/engine.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
