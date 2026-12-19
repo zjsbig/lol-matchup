@@ -10,7 +10,7 @@
   <meta property="og:description" content="1 级谁强、2 级谁强、3 级谁强、6 级谁强、出完哪件装备开始强——一页写明白。">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
-  <link rel="stylesheet" href="assets/css/style.css?v=9">
+  <link rel="stylesheet" href="assets/css/style.css?v=10">
 </head>
 <body>
   <canvas id="embers" aria-hidden="true"></canvas>
@@ -42,7 +42,7 @@
       <a href="#codex">英雄大全</a>
     </nav>
     <div class="topbar-right">
-      <span class="ver-chip" id="ver-chip">S16 · <span id="ver-text">16.24.1</span></span>
+      <span class="ver-chip" id="ver-chip">版本 <span id="ver-text">16.24</span></span>
       <a class="gh-link" href="https://github.com/zjsbig/lol-matchup" target="_blank" rel="noopener" aria-label="GitHub 仓库">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
       </a>
@@ -78,7 +78,7 @@
         </div>
 
         <div class="lane-bar" id="lane-bar">
-          <span class="lane-bar-label" id="lane-bar-label">① 选择对位分路</span>
+          <span class="lane-bar-label" id="lane-bar-label">对位分路</span>
           <div class="lane-bar-opts" id="lane-opts"></div>
         </div>
 
@@ -100,7 +100,7 @@
       </div>
 
       <!-- 左侧：我的英雄 -->
-      <article class="stage-side stage-side--me" id="slot-me" data-side="me" tabindex="0" role="button" aria-label="选择你的英雄">
+      <article class="stage-side stage-side--me" id="slot-me" data-side="me" tabindex="0" aria-label="选择你的英雄">
         <div class="side-empty">
           <div class="side-empty-tag">我方英雄 · 我的选择</div>
           <div class="side-empty-plus">+</div>
@@ -112,7 +112,7 @@
       </article>
 
       <!-- 右侧：对线英雄 -->
-      <article class="stage-side stage-side--foe" id="slot-foe" data-side="foe" tabindex="0" role="button" aria-label="选择对线英雄">
+      <article class="stage-side stage-side--foe" id="slot-foe" data-side="foe" tabindex="0" aria-label="选择对线英雄">
         <div class="side-empty">
           <div class="side-empty-tag">对线英雄 · 对手选择</div>
           <div class="side-empty-plus">+</div>
@@ -169,7 +169,7 @@
       <div class="codex-tools">
         <div class="search-box">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <input type="search" id="codex-search" placeholder="支持外号/缩写：诺手 / 武器 / 大虫子 / 亚索 / Yasuo…" autocomplete="off" spellcheck="false">
+          <input type="search" id="codex-search" placeholder="支持外号/称号/缩写：诺手 / 诺克萨斯之手 / 武器 / 亚索 / Yasuo…" autocomplete="off" spellcheck="false">
           <button class="search-clear" id="codex-clear" type="button" aria-label="清空搜索" hidden>×</button>
         </div>
         <div class="codex-sort" id="codex-sort" role="group" aria-label="排序方式">
@@ -213,7 +213,7 @@
         </div>
         <div class="search-box search-box--picker">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <input type="search" id="picker-search" placeholder="支持外号/缩写：诺手 / 武器 / 大虫子 / 亚索 / Yasuo…" autocomplete="off" spellcheck="false">
+          <input type="search" id="picker-search" placeholder="支持外号/称号/缩写：诺手 / 诺克萨斯之手 / 亚索 / Yasuo…" autocomplete="off" spellcheck="false">
           <button class="search-clear" id="picker-clear" type="button" aria-label="清空搜索" hidden>×</button>
         </div>
         <button class="picker-close" data-close="1" type="button" aria-label="关闭">×</button>
@@ -239,16 +239,16 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/js/data/champions.js?v=9"></script>
-  <script src="assets/js/data/aliases.js?v=9"></script>
-  <script src="assets/js/data/knowledge.js?v=9"></script>
-  <script src="assets/js/data/munotes.js?v=9"></script>
-  <script src="assets/js/data/lanes.js?v=9"></script>
-  <script src="assets/js/data/patch.js?v=9"></script>
-  <script src="assets/js/data/meta.js?v=9"></script>
-  <script src="assets/js/data/runes_fallback.js?v=9"></script>
-  <script src="assets/js/data/focal.js?v=9"></script>
-  <script src="assets/js/engine.js?v=9"></script>
-  <script src="assets/js/app.js?v=9"></script>
+  <script src="assets/js/data/champions.js?v=10"></script>
+  <script src="assets/js/data/aliases.js?v=10"></script>
+  <script src="assets/js/data/knowledge.js?v=10"></script>
+  <script src="assets/js/data/munotes.js?v=10"></script>
+  <script src="assets/js/data/lanes.js?v=10"></script>
+  <script src="assets/js/data/patch.js?v=10"></script>
+  <script src="assets/js/data/meta.js?v=10"></script>
+  <script src="assets/js/data/runes_fallback.js?v=10"></script>
+  <script src="assets/js/data/focal.js?v=10"></script>
+  <script src="assets/js/engine.js?v=10"></script>
+  <script src="assets/js/app.js?v=10"></script>
 </body>
 </html>

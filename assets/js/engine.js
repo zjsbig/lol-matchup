@@ -151,6 +151,11 @@
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
   function isRanged(c) { return c.range > 300; }
   function firstSkill(c) { return (c.combo || '').split('→')[0].trim() || '核心技能'; }
+  function laneSpikes(c, lane) {
+    const raw = c.sp || [];
+    if (lane === 'jungle') return raw;
+    return raw.filter(s => !/入侵|抓人|反野|野区|河蟹|打野/.test((s.t || '') + (s.d || '')));
+  }
 
   function muBase(a, b) {
     if (a === b) return 0;
@@ -366,7 +371,7 @@
       }
       return `双方射程几乎相同（${A.name} ${A.range} vs ${B.name} ${B.range}）：没有射程便宜可占，拼的是谁先补刀僵直、谁先交技能——普攻偷点只在对手补炮车/近战兵抬手的一瞬间打，别站桩对 A。`;
     }
-    if (rA && !rB) return `${A.name} 射程 ${A.range} 远程，${B.name} 只有 ${B.range} 码近战：${B.name} 每次补刀都必须走到小兵旁，${A.name} 站在兵线后 450-${Math.min(A.range, 550)} 码 A + 技能消耗；${B.name} 交位移/加速贴脸时立刻后撤，保持 ${Math.max(120, A.range - B.range - 80)} 码以上拉扯空间，绝不站桩对 A。`;
+    if (rA && !rB) return `${A.name} 射程 ${A.range} 远程，${B.name} 只有 ${B.range} 码近战：${B.name} 每次补刀都必须走到小兵旁，${A.name} 站在兵线侧后在他补刀抬手瞬间 A + 技能偷点；盯紧 ${B.name} 的突进/拉人技能（${firstSkill(B)}），他交位移贴脸时立刻后撤拉开，绝不站桩对 A。`;
     if (!rA && rB) return `${B.name} 射程 ${B.range} 远程，${A.name} 只有 ${A.range} 码：补刀时贴着小兵两侧走（别直线后退吃技能），等 ${B.name} 交掉关键消耗/位移技能或补刀僵直，用闪现/位移贴脸打一套；贴身之后 ${B.name} 的 ${B.range} 码射程优势就没了，他必须走位重新拉开。`;
     return `双方都是近战（${A.name} ${A.range} vs ${B.name} ${B.range} 码）：谁先抢 2 级谁先手——${A.name} 的起手是「${firstSkill(A)}」，${B.name} 的起手是「${firstSkill(B)}」，先手打完一套就后撤，别在兵堆里站撸吃小兵伤害。`;
   }
@@ -402,9 +407,14 @@
         return '1 级双方接近：先看对手辅助类型与前排站位，补刀为主；能抢 2 级就一起推线，不能抢就站塔前。';
       }
       if (lane === 'mid') {
-        if (me) return `${strong ? '你 1 级线权明显更强' : '你 1 级线权略占优'}：中路短线先手清后排兵抢线权；${ra && !rb ? `你 ${A.range} 码远程打 ${B.range} 码近战，站在兵线侧后消耗，他补刀就 A 一下。` : (!ra && rb ? `你近战 ${A.range} 对 ${B.name} ${B.range} 码远程：躲小兵后吃经验，等他交清线技能再贴脸。` : `建议 ${lv1SkillA}，先清兵再找机会消耗。`)}`;
-        if (foe) return `${strong ? B.name + ' 1 级线权明显更强' : B.name + ' 1 级线权略占优'}：让兵线回推，塔前用技能补尾刀；${rb && !ra ? `别走进他 ${B.range} 码射程内补刀，等他清完线离开再上前。` : `别站着和他对点，等他技能空窗再补刀。`}`;
-        return '1 级中路线权接近：看对手第一个技能，以清后排兵为主；清完第一波线就往河道草靠，别直线站塔前。';
+        if (!ra && !rb) {
+          if (me) return `${strong ? '你 1 级近战对拼明显更强' : '你 1 级换血略占优'}：建议 ${lv1SkillA}，站在兵线前压制 ${B.name} 补刀，他上前补近战兵就打一套先手。`;
+          if (foe) return `${strong ? B.name + ' 1 级对拼更凶' : B.name + ' 1 级略占上风'}：别在兵堆里和他站撸，用技能补尾刀，等兵线回推到己方塔前吃经验。`;
+          return `1 级双近战均势：先看对手第一个技能，建议 ${lv1SkillA}，在对手补刀抬手时换血，打完立刻拉出小兵仇恨。`;
+        }
+        if (me) return `${strong ? '你 1 级线权明显更强' : '你 1 级线权略占优'}：${ra && !rb ? `你 ${A.range} 码远程打 ${B.range} 码近战，站在兵线侧后压制，他补近战兵就 A + 技能消耗。` : (!ra && rb ? `你近战 ${A.range} 对 ${B.name} ${B.range} 码远程：躲小兵后保血量，等他交掉消耗技能再贴脸换血。` : `建议 ${lv1SkillA}，边清兵边压血线，率先抢到 2 级。`)}`;
+        if (foe) return `${strong ? B.name + ' 1 级线权明显更强' : B.name + ' 1 级线权略占优'}：让兵线回推，塔前用技能补尾刀；${rb && !ra ? `别走进他 ${B.range} 码射程内吃免费普攻，保住血量等 3 级技能齐全。` : `别站着和他对点，等他技能空窗再补刀。`}`;
+        return `1 级中路均势：${ra ? '以稳定补刀与消耗为主，抢先拿到 2 级线权' : '稳住血量吃经验，别为了 1 个远程兵掉三分之一血'}。`;
       }
       // 上路（以及未走双人路的单线兜底）
       if (me) return `${strong ? '你 1 级就明显更强' : '你 1 级略占上风'}：${ra && rb ? `你射程 ${A.range} vs 对手 ${B.range}，${A.range > B.range ? '站在 ' + (B.range + 15) + '-' + A.range + ' 码之间，对手补刀就 A+技能偷血，他往前一步你退一步' : '别让对手卡射程白点，躲小兵后面，等他补刀僵直再上前'}。` : (ra && !rb ? `你 ${A.range} 码远程打他 ${B.range} 码近战：站在兵线后消耗，他补刀就 A，他贴脸就退。` : (!ra && rb ? `你 1 级换血更硬但手短（${A.range} vs ${B.range}）：别被白点，站在兵后/草丛边缘，等他交掉消耗技能或上前补刀时贴脸打一套，打完立刻退。` : `建议 ${lv1SkillA}，抢线权压他补刀。`))}`;
@@ -423,12 +433,17 @@
         return `2 级五五开：谁先清完第一波兵谁先到 2 级、谁先手成功谁拿线权；${meSup ? '你先手前先确认 ADC 能跟上伤害' : '辅助先手前确认 ADC 能跟上伤害'}。`;
       }
       if (lane === 'mid') {
-        if (me) return `${strong ? '2 级你线权明显占优' : '2 级你稍占线权'}：清完第一波兵抢到 2 级立刻用多出的技能清后排兵，把线推到对手塔前，然后往河道侧靠 3-5 秒看河蟹/边路机会；别为了压血在中路多赖一波。`;
-        if (foe) return `2 级 ${B.name} 清线/换血更主动${bSp ? '（' + bSp.t + '）' : ''}：让他先推，你塔前用技能补刀；他清完线可能去河道，及时 ping 河道与边路，别无视野跟过去。`;
-        return '2 级均势：看谁先清完后排兵、谁先学清线/控制技能；先清完的一方先动去河道或边路，别在中路空耗。';
+        if (!ra) {
+          if (me) return `${strong ? '2 级你是近战爆发强势点' : '2 级你换血稍占上风'}：抢到 2 级立刻利用多一个技能找机会打一套${aSp ? '（' + aSp.t + '）' : ''}，打完立刻拉出兵线防反打。`;
+          if (foe) return `2 级 ${B.name} 更主动${bSp ? '（' + bSp.t + '）' : ''}：把血线保在 75% 以上，用技能补尾刀，等 3 级技能齐全再找贴脸窗口。`;
+          return '2 级均势：双方都在等 3 级完整连招，先保证血量健康，别在技能冷却时硬吃对手一套。';
+        }
+        if (me) return `${strong ? '2 级你压制力明显占优' : '2 级你稍占主动'}：抢到 2 级用技能压血线或推线进塔，压出河道视野优势；注意单侧河道草丛防打野 2 级绕中。`;
+        if (foe) return `2 级 ${B.name} 换血/清线更主动${bSp ? '（' + bSp.t + '）' : ''}：塔前用技能补刀稳血，他进河道消失立刻 ping 边路。`;
+        return '2 级均势：谁先到 2 级谁先手打一套消耗，控制好蓝量与兵线位置，准备 3 级河蟹节奏。';
       }
-      if (me) return `${strong ? '2 级是你的强势点' : '2 级你稍强'}：抢到 2 级立刻压上去换血${aSp ? '——' + aSp.t + '已经就位' : ''}，起手用「${firstSkill(A)}」，对手敢回头补刀就再打一套${ra && !rb ? '（他补刀就 A+技能，保持射程边缘）' : ''}。`;
-      if (foe) return `2 级 ${B.name} 更主动${bSp ? '（' + bSp.t + '）' : ''}：让他先推线，你塔前补刀；他越兵线换血就后退，别让 ${B.name} 的「${firstSkill(B)}」先手打满，注意 2 级抓上。`;
+      if (me) return `${strong ? '2 级是你的强势点' : '2 级你稍强'}：抢到 2 级立刻压上去换血${aSp ? '——' + aSp.t + '已经就位' : ''}，起手用「${firstSkill(A)}」，对手敢回头补刀就再打一套${ra && !rb ? '（他补刀就 A+技能，保持安全拉扯距离）' : ''}。`;
+      if (foe) return `2 级 ${B.name} 更主动${bSp ? '（' + bSp.t + '）' : ''}：让他先推线，你塔前补刀；他越兵线换血就后退，别让 ${B.name} 的「${firstSkill(B)}」先手打满。`;
       return '2 级上路均势：看谁先到 2 级拿线权；谁先手换血成功谁占主动，但兵线别推过河道。';
     }
     if (level === 3) {
@@ -443,9 +458,14 @@
         return '3 级均势：双方技能都齐了，也是打野第一波抓下的时间——辅助补三角草/河道视野，没视野别压线。';
       }
       if (lane === 'mid') {
-        if (me) return `${strong ? '3 级你中路质变' : '3 级你线权小优'}：基础技能齐全——清完后排兵就往河道/边路靠，配合打野争河蟹；中路短线别追进塔，消耗用「${firstSkill(A)}」起手打一套就撤，别空技能站桩。`;
-        if (foe) return `3 级 ${B.name} 技能齐全更主动：别在河道两侧无视野处逗留，用技能清线保塔；他交「${firstSkill(B)}」清线后立刻 ping 边路，血线低于 60% 就回城。`;
-        return '3 级线权五五开：双方技能齐，谁先清完后排兵谁先动；重点看河道蟹与边路支援，别在中路空技能对拼。';
+        if (!ra) {
+          if (me) return `${strong ? '3 级是你的单杀/重伤换血窗口' : '3 级你基础连招成型占优'}：等 ${B.name} 交掉关键控制或消耗技能，直接「${firstSkill(A)}」起手打满一套，打完立刻拉开；3:30 注意帮打野抢河蟹。`;
+          if (foe) return `3 级 ${B.name} 连招爆发更强：别在他关键技能（${firstSkill(B)}）手里捏着时硬贴脸，留好位移/反手技，血量低于 60% 果断回城。`;
+          return `3 级近战/技能完整均势：谁先骗出对手保命或控制技能谁赢换血；同时盯紧 3:30 河道蟹与打野动向。`;
+        }
+        if (me) return `${strong ? '3 级你中路强势发力' : '3 级你小优'}：三个基础技能齐全，用「${firstSkill(A)}」压低对手血线并掌握线权，3:30 率先支援己方打野争河蟹。`;
+        if (foe) return `3 级 ${B.name} 技能齐全更具威胁：保持安全站位与河道视野，他交「${firstSkill(B)}」空窗时再反手消耗，血线低于 60% 就回城。`;
+        return '3 级五五开：双方技能齐全，先逼出对手关键技能再换血；推完线优先看 3:30 河蟹与边路支援。';
       }
       if (me) return `${strong ? '3 级是你的单杀窗口' : '3 级你小优'}：上路三个基础技能齐全——找机会用「${firstSkill(A)}」起手打一套完整连招，打完就撤不站桩${rTxt && Math.abs(A.range - B.range) >= 25 && isRanged(A) && isRanged(B) ? `；继续卡射程（你 ${A.range} vs 他 ${B.range}）` : ''}。同时河道/三角草插眼，防 3:00-3:30 打野抓上。`;
       if (foe) return `3 级 ${B.name} 单杀窗口，别在技能空窗期换血：留给对手「${firstSkill(B)}」一个闪现/位移的距离；兵线放回塔前，河道必须有眼，血线低于 60% 就回城。`;
@@ -463,9 +483,14 @@
         return '6 级双方大招都在：谁先交关键控制谁占便宜，也可以叫打野来打第一波人数差。';
       }
       if (lane === 'mid') {
-        if (me) return `6 级：你大招到手，中路清线后直接游走边路/河道打人数差；中路短线别和 ${B.name} 空对线，清完线配合打野控小龙/先锋。`;
-        if (foe) return `6 级：${B.name} 大招后游走更致命——插好河道两侧真眼，他消失立刻 ping 边路；自己别无视野过河道，血线低于 70% 先回城。`;
-        return '6 级双大招：谁先清线谁先支援边路；河道视野做好，别在河道 1v1 交空大，配合打野打人数差。';
+        if (!ra) {
+          if (me) return `6 级大招到手，进入单杀线：先压低 ${B.name} 血量至 65% 以下，抓他交保命技的空窗一套带走；没单杀机会就推线游走边路。`;
+          if (foe) return `6 级 ${B.name} 大招斩杀/游走极致命：血量保持 70% 以上，留位移/闪现躲他大招关键一段；他消失立刻狂 ping 边路。`;
+          return '6 级双大招拼操作：留好位移或反手技规避对手大招，谁先交空大招谁丢线权；优先配合打野控第一条小龙/巢虫。';
+        }
+        if (me) return `6 级大招质变：${['assassin', 'burst'].includes(A.cls) ? '先用小技能压低血线找单杀，或推线游走边路打人数差' : '推线压制后配合打野控河道、小龙或支援边路，别在中路白白空大'}。`;
+        if (foe) return `6 级 ${B.name} 大招威胁极大：插好河道两侧真眼，血线低于 70% 别贪兵线先回城，他消失立刻给边路信号。`;
+        return '6 级双大招：看谁先抓到技能空窗或率先清线支援边路，配合打野围绕小龙/巢虫打人数差。';
       }
       if (me) return `6 级大招到手，${A.name} 进入单杀线：先把对手磨到 60% 血左右，再用${A.sp && A.sp.find(s => s.lv === 6) ? '「' + A.sp.find(s => s.lv === 6).t + '」' : '大招 + ' + firstSkill(A)}一波带走；越塔前确认对手闪现，${tpOrRoam}。`;
       if (foe) return `6 级 ${B.name} 大招质变，别在塔外残血晃：血量保持 70% 以上，留好闪现/位移；他开大瞬间往塔后撤，起手是「${firstSkill(B)}」。`;
@@ -668,14 +693,16 @@
     if (['juggernaut'].includes(B.cls)) arr.push(`${B.name} 身板厚、持续作战强：别在技能真空期和他站撸，用拉扯和兵线磨血。`);
     if (B.cls === 'enchanter') arr.push(`${B.name} 自保与回复能力强：先逼出护盾/治疗，再打爆发。`);
     const extra = [];
-    if (B.sp && B.sp.length) extra.push(`${B.name} 质变等级：${B.sp.map(s => 'L' + s.lv + ' ' + s.t).join('、')}——这些等级前尽量别给机会。`);
+      const bSpList = laneSpikes(B, lane);
+      if (bSpList.length) extra.push(`${B.name} 质变等级：${bSpList.map(s => 'L' + s.lv + ' ' + s.t).join('、')}——这些等级前尽量别给机会。`);
     const bItTop = activeItem(B, lane);
     if (bItTop) extra.push(`${B.name} 出完「${bItTop.n}」后质变：${bItTop.d}`);
     return arr.concat(extra).slice(0, 4);
   }
 
   function phaseTextEarly(A, B, rows, lane, rangeStr, duo, jg) {
-    const sp = `质变等级：${A.name} ${(A.sp || []).map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}；${B.name} ${(B.sp || []).map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}。`;
+    const aSpList = laneSpikes(A, lane), bSpList = laneSpikes(B, lane);
+    const sp = `质变等级：${A.name} ${aSpList.map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}；${B.name} ${bSpList.map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}。`;
     const jpA = jg ? junglePlan(A) : null, jpB = jg ? junglePlan(B) : null;
     if (jg) {
       const lead = `野区 1-3 级节奏强度：L1 ${rows[0].aPow}:${rows[0].bPow}、L3 ${rows[2].aPow}:${rows[2].bPow}、L6 ${rows[3].aPow}:${rows[3].bPow}（${A.name} vs ${B.name}）。开局：${A.name} ${jpA.start}（${jpA.clear}），${B.name} ${jpB.start}（${jpB.clear}）。`;
@@ -704,25 +731,198 @@
     return `${lead}${sp}${act} 射程与拉扯：${rangeStr}`;
   }
 
+  /* ---------------- 扩展引擎：微观对拼决策模型（红黄绿灯 + 开战窗口 + 禁手红线 + 双分段视角） ---------------- */
+  const HEAL_CHAMPS = new Set(['Aatrox', 'Darius', 'DrMundo', 'Warwick', 'Vladimir', 'Soraka', 'Nasus', 'Sylas', 'Illaoi', 'Briar', 'Zac', 'Swain', 'Fiora', 'Olaf', 'Renekton', 'Trundle', 'Volibear', 'Maokai', 'Yuumi', 'Nami', 'Sona', 'Milio', 'Seraphine', 'Kayn', 'Belveth', 'Gwen', 'Mordekaiser', 'Sett']);
+  const HEAVY_CC_CHAMPS = new Set(['Leona', 'Nautilus', 'Thresh', 'Blitzcrank', 'Morgana', 'Lissandra', 'Malzahar', 'Skarner', 'Mordekaiser', 'Ashe', 'Varus', 'Sejuani', 'Amumu', 'Maokai', 'Rell', 'Alistar', 'Pyke', 'Veigar', 'Lux', 'Neeko', 'Annie', 'TwistedFate', 'Pantheon', 'Renekton', 'Galio', 'Vi', 'Warwick']);
+  const BURST_ASSASSINS = new Set(['Zed', 'Talon', 'Fizz', 'LeBlanc', 'Katarina', 'Qiyana', 'Akali', 'Evelynn', 'Rengar', 'Khazix', 'Naafiri', 'Ekko', 'Diana', 'Syndra', 'Annie', 'Riven', 'Renekton', 'Pantheon', 'Jayce', 'Tristana']);
+
+  function buildCombatModel(A, B, lane, levelRows, curated, duo, jg) {
+    const earlyDiff = (levelRows[0].diff + levelRows[1].diff + levelRows[2].diff) / 3;
+    const lv6Diff = levelRows[3].diff;
+    const midDiff = levelRows[4].diff;
+    const toLight = (d, stage, greenTip, yellowTip, redTip) => {
+      if (d >= 5) return { stage, light: 'green', badge: '绿灯 · 主动找打', tip: greenTip };
+      if (d <= -5) return { stage, light: 'red', badge: '红灯 · 稳线别硬拼', tip: redTip };
+      return { stage, light: 'yellow', badge: '黄灯 · 看技能窗口', tip: yellowTip };
+    };
+    const bFirst = firstSkill(B), aFirst = firstSkill(A);
+    const aItem = activeItem(A, lane).n, bItem = activeItem(B, lane).n;
+    const lights = [
+      toLight(
+        earlyDiff, '1–3 级对线',
+        `抢 2/3 级主动找机会，起手「${aFirst}」换血压血线`,
+        `不盲目硬拼，等 ${B.name} 交掉「${bFirst}」后立刻反打一套`,
+        `保血吃经验、让线回推塔前补刀，绝不越兵线换血`
+      ),
+      toLight(
+        lv6Diff, '6 级大招波',
+        `有单杀/先手资本，先磨到 65% 血再交大招一波带走`,
+        `拼技能命中与先手，留闪现/位移规避 ${B.name} 大招关键伤害`,
+        `血量保持 70% 以上，别在塔外残血晃，防对手 6 级一套越塔`
+      ),
+      toLight(
+        midDiff, '1 件套发力期',
+        `做出「${aItem}」后主动接团、控龙或单带逼对手回防`,
+        `谁先做出第一件成装谁占先，盯紧对手「${bItem}」成型节点`,
+        `对手做出「${bItem}」后别 1v1 硬碰，靠兵线视野与团战翻盘`
+      )
+    ];
+
+    // 开战窗口（Win Condition）
+    const winConds = [];
+    if (curated && curated.mine && curated.mine[0]) {
+      winConds.push(curated.mine[0]);
+    }
+    if (lane === 'jungle') {
+      winConds.push(`确认对手打野露头在另一半区、或交掉关键位移「${bFirst}」后，立刻反野/控龙/抓单。`);
+    } else if (isRanged(A) && !isRanged(B)) {
+      winConds.push(`对手补近战兵抬手瞬间白点消耗；等 ${B.name} 交空突进/拉人「${bFirst}」后，立刻追着多点 2–3 下。`);
+    } else if (!isRanged(A) && isRanged(B)) {
+      winConds.push(`耐心等 ${B.name} 交掉核心消耗/保命技能「${bFirst}」后的 6–10 秒真空期，直接贴脸打满一套。`);
+    } else {
+      winConds.push(`盯紧 ${B.name} 的核心起手「${bFirst}」：他一旦交空或用来清兵，立刻抢进身位打一套短换血就撤。`);
+    }
+    if (['juggernaut', 'skirmisher'].includes(A.cls)) {
+      winConds.push(`兵线在己方半场（回推线）且你有等级/人数优势时，可以拉长战线追击打满持续伤害。`);
+    } else {
+      winConds.push(`先用小技能把 ${B.name} 压到 60% 血量以下再打斩杀波，不要满血直接交光所有技能。`);
+    }
+
+    // 禁手红线（Lose Condition）
+    const loseConds = [];
+    if (curated && curated.theirs && curated.theirs[0]) {
+      loseConds.push(`严防对手剧本：${curated.theirs[0]}`);
+    }
+    if (B.cls === 'juggernaut') {
+      loseConds.push(`绝不在技能空窗期和 ${B.name} 贴身站撸长换血（容易被叠满被动/征服者反杀）。`);
+    } else if (['assassin', 'burst'].includes(B.cls)) {
+      loseConds.push(`血量低于 60% 且手里没有保命/闪现时，绝不贪那 2 个兵继续赖线。`);
+    } else if (['catcher', 'vanguard'].includes(B.cls)) {
+      loseConds.push(`绝不站出小兵掩体直线走位，避免白吃 ${B.name} 的「${bFirst}」先手开团。`);
+    } else if (isRanged(B) && !isRanged(A)) {
+      loseConds.push(`绝不在半血以下为了补 1 个远程兵硬吃 ${B.name} 3 下以上免费消耗。`);
+    } else {
+      loseConds.push(`没做好河道/三角草视野前，绝不把兵线压过河道中线还交位移往前追人。`);
+    }
+    loseConds.push(`对手刚做出「${bItem}」或刚升 6 级而你还没回家补装时，切忌 1v1 硬碰硬。`);
+
+    // 双视角打法：稳健保命版（青铜–铂金/新手推荐） vs 极限压制版（进阶）
+    const safePlan = [
+      `【稳健对线】前 3 级以“补刀 + 不死”为第一目标，宁可漏 3 个远程兵也不为了贪刀掉半血。`,
+      `【换血纪律】只打“对手先交技能打空 → 我方反打一套就撤”的稳赚换血，绝不追进对方小兵堆。`,
+      `【保命出装】第一次回家不裸憋大件，优先补草鞋 + 针对抗性/血量小件 + 真眼，容错拉满。`
+    ];
+    const aggroPlan = [
+      `【线权抢节奏】开局抢 2 级（第一波兵 + 第二波第 1 个近战兵）直接压进身位换血逼闪，控回推线惩罚补刀。`,
+      `【斩杀与滚雪球】算准 3 级/6 级斩杀线与对手技能 CD，拿到血量优势后慢推囤 2–3 波大线越塔或转河道控巢虫/小龙。`,
+      `【装备压制】顺风第一时间合出「${aItem}」把对线优势转化为镀层与边路支援，绝不给对手免费发育空间。`
+    ];
+
+    return {
+      lights,
+      winConds: winConds.slice(0, 2),
+      loseConds: loseConds.slice(0, 2),
+      playstyles: { safe: safePlan, aggro: aggroPlan }
+    };
+  }
+
+  /* ---------------- 扩展引擎：本局针对性出装 & 符文微调（打对手 B 专属） ---------------- */
+  function buildMatchupAdjustments(A, B, lane) {
+    const items = [];
+    const isMeleeA = !isRanged(A);
+    const isRangedB = isRanged(B);
+    const isTankA = ['tank', 'vanguard', 'juggernaut'].includes(A.cls);
+    const isApA = A.dmg === 'ap' || ['burst', 'battle', 'poke', 'magesup'].includes(A.cls);
+    const isAdcA = A.cls === 'marksman';
+    const isSupA = lane === 'support';
+
+    // 1. 出门装微调
+    if (lane !== 'jungle' && lane !== 'support') {
+      if (isMeleeA && isRangedB) {
+        items.push({ tag: '出门装微调', title: '多兰之盾 + 生命药水', why: `你是近战打 ${B.name}（${B.range} 码远程消耗），多兰盾配合回血能扛住前 5 级消耗，比常规进攻装稳得多。`, priority: 'high' });
+      } else if (B.cls === 'poke' || B.cls === 'magesup') {
+        items.push({ tag: '出门装微调', title: '多兰之盾 / 复用型药水', why: `面对 ${B.name} 的高频远程技能消耗，优先保血量续航，避免前 4 级被迫提前回城亏线。`, priority: 'mid' });
+      }
+    }
+
+    // 2. 符文副系微调
+    if (BURST_ASSASSINS.has(B.id) || ['assassin', 'burst'].includes(B.cls)) {
+      items.push({ tag: '符文微调', title: '副系换「骸骨镀层」+ 成长生命值', why: `${B.name} 擅长一套爆发秒杀，骸骨镀层能直接挡掉他 3 级/6 级起手连招的大量伤害。`, priority: 'high' });
+    } else if ((isMeleeA && isRangedB) || ['poke', 'battle'].includes(B.cls)) {
+      items.push({ tag: '符文微调', title: '副系换「复苏之风」+ 生命值小符文', why: `面对 ${B.name} 的持续磨血消耗，复苏之风配合多兰盾回血效率极高。`, priority: 'high' });
+    } else if (HEAVY_CC_CHAMPS.has(B.id) || ['vanguard', 'catcher'].includes(B.cls)) {
+      items.push({ tag: '符文微调', title: '副系/小符文补「韧性」或带「净化」', why: `${B.name} 控制链极强，补韧性或水银鞋能大幅降低被控到死的风险。`, priority: 'mid' });
+    }
+
+    // 3. 鞋子微调
+    if (HEAVY_CC_CHAMPS.has(B.id) || B.dmg === 'ap') {
+      items.push({
+        tag: '鞋子微调',
+        title: B.dmg === 'ap' ? '水银之靴（高 AP + 控制首选）' : '水银之靴（解控制缩短被控时间）',
+        why: B.dmg === 'ap' ? `${B.name} 为魔法伤害，早出魔抗鞋既减伤又能防被控制接爆发带走。` : `${B.name} 控制时间长，水银鞋的韧性能让你在被开后更快交出位移/闪现。`,
+        priority: 'high'
+      });
+    } else if (B.dmg === 'ad' && (['marksman', 'skirmisher', 'juggernaut', 'assassin'].includes(B.cls))) {
+      items.push({
+        tag: '鞋子微调',
+        title: isAdcA ? '铁板靴（劣势防单杀） / 常规攻速鞋（顺风）' : '铁板靴（护甲减免普攻伤害）',
+        why: `${B.name} 高度依赖物理伤害与普攻输出，铁板靴对线期性价比极高。`,
+        priority: isAdcA ? 'mid' : 'high'
+      });
+    }
+
+    // 4. 功能针对小件（重伤 / 保命 / 视野）
+    if (HEAL_CHAMPS.has(B.id)) {
+      const gw = isTankA ? '棘刺背心（800 金）' : (isApA ? '湮灭宝珠（800 金）' : '死刑宣告（800 金）');
+      items.push({ tag: '关键针对件', title: `提前补「${gw}」挂重伤`, why: `${B.name} 具备极强吸血/回血能力，第一件成装前后花 800 金补出重伤小件（不必急着合大件），对拼直接压制其回复。`, priority: 'high' });
+    }
+    if (B.id === 'Teemo' || B.id === 'Shaco' || B.id === 'Akali' || B.id === 'Twitch' || B.id === 'Evelynn' || B.id === 'Vayne') {
+      items.push({ tag: '饰品微调', title: '6 级前换「扫描透镜」+ 每次回城带真眼', why: `面对 ${B.name} 的隐身/陷阱机制，扫描透镜和真眼能直接废掉他的核心地形与先手优势。`, priority: 'high' });
+    }
+    if (B.id === 'Malzahar' || B.id === 'Mordekaiser' || B.id === 'Skarner' || B.id === 'Warwick') {
+      items.push({ tag: '保命针对件', title: isApA ? '中娅沙漏 / 女妖面纱' : '水银饰带（解关键压制/控制）', why: `防备 ${B.name} 的强点控/大招锁定，避免中后期团战被直接先手秒杀。`, priority: 'high' });
+    } else if (B.dmg === 'ap' && (BURST_ASSASSINS.has(B.id) || B.cls === 'burst')) {
+      const mr = isTankA ? '负极斗篷 / 败魔小件' : (isApA ? '女妖面纱 / 翠绿屏障' : (isSupA ? '钢铁烈阳之匣' : '饮魔刀（1300 金）'));
+      items.push({ tag: '防爆发小件', title: `劣势先补「${mr}」`, why: `面对 ${B.name} 的高额 AP 爆发，提前补一件魔抗护盾小件能直接打破他的 6 级斩杀线。`, priority: 'mid' });
+    } else if (B.dmg === 'ad' && BURST_ASSASSINS.has(B.id)) {
+      const ar = isApA ? '探索者的护臂 → 中娅沙漏' : (isTankA ? '守望者铠甲 / 锁子甲' : (isSupA ? '骑士之誓 / 冰川圆盾' : '布甲 / 守护天使'));
+      items.push({ tag: '防爆发小件', title: `劣势先补「${ar}」`, why: `面对 ${B.name} 的物理穿甲一套爆发，前期补出护甲小件能极大提升存活率。`, priority: 'mid' });
+    }
+
+    // 保底至少给出 2 条有针对性的微调建议
+    if (items.length < 2) {
+      items.push({
+        tag: '通用防线',
+        title: B.dmg === 'ap' ? '抗魔斗篷（400 金）+ 控制守卫' : '布甲（300 金）+ 控制守卫',
+        why: `对线 ${B.name}（${DMG_TEXT[B.dmg] || '常规'}）若前期处于劣势，回家先花小钱补对应抗性小件与真眼稳住发育。`,
+        priority: 'mid'
+      });
+    }
+    return items.slice(0, 4);
+  }
+
   function analyze(AId, BId, laneOverride) {
     const A = CHAMP_MAP[AId], B = CHAMP_MAP[BId];
     if (!A || !B) return null;
+    const isMirror = A.id === B.id;
     const resolved = resolveLane(A, B, laneOverride);
     const lane = resolved.lane;
     const laneInfo = (L.meta && L.meta[lane]) || { name: K.lanes[lane], format: laneFormat(lane), icon: '◈', desc: '', tag: '', keys: [] };
-    const curated = curatedFor(A, B);
+    const curated = isMirror ? null : curatedFor(A, B);
     const laneCurated = !!(curated && (lane === 'top' || lane === 'mid') && A.lanes.includes(lane) && B.lanes.includes(lane));
     const muNotes = laneCurated && curated.notes ? curated.notes : null;
     const rangeStr = rangeText(A, B);
     const duo = (lane === 'bot' || lane === 'support') ? duoInfo(A, B) : null;
     const jg = lane === 'jungle' ? jungleCompare(A, B) : null;
+    const aSpikes = laneSpikes(A, lane);
+    const bSpikes = laneSpikes(B, lane);
 
     const levelRows = LEVELS.map((Lv, i) => {
       const ap = lanePower(A, lane, i), bp = lanePower(B, lane, i);
       const diff = ap - bp;
       const winner = diff >= 5 ? 'me' : (diff <= -5 ? 'foe' : 'even');
-      const aSp = (A.sp || []).find(s => s.lv === Lv.lv) || null;
-      const bSp = (B.sp || []).find(s => s.lv === Lv.lv) || null;
+      const aSp = aSpikes.find(s => s.lv === Lv.lv) || null;
+      const bSp = bSpikes.find(s => s.lv === Lv.lv) || null;
       let who;
       if (winner === 'me') who = `${A.name} ${winWord(diff)}`;
       else if (winner === 'foe') who = `${B.name} ${winWord(diff)}`;
@@ -840,14 +1040,17 @@
 
     const textbook = laneTextbook(A, B, lane, overall, laneCurated ? curated : null, rangeStr, duo);
     const theirTips = laneCurated && curated.theirs.length ? curated.theirs : [];
+    const combat = buildCombatModel(A, B, lane, levelRows, laneCurated ? curated : null, duo, jg);
+    const adjustments = buildMatchupAdjustments(A, B, lane);
 
     return {
-      A, B, lane, laneName: laneInfo.name, laneInfo, laneFormat: laneInfo.format,
+      A, B, isMirror, lane, laneName: laneInfo.name, laneInfo, laneFormat: laneInfo.format,
       laneOptions: resolved.options, sharedLane: resolved.shared,
       curated: laneCurated, hasNotes: !!muNotes,
+      aSpikes, bSpikes, combat, adjustments,
       overall, overallRaw, theoryOverall, theoryWinRate, winRate, verdict, directOpgg, dataNote,
       levels: levelRows, phases,
-      summary: buildSummary(A, B, overall, phases, laneCurated ? curated : null, lane, jg, tpA),
+      summary: isMirror ? `镜像对局（${A.name} vs ${B.name}）：双方技能与数值完全一致，胜负完全取决于抢 2 级、技能命中率、先手躲关键技能与打野介入。` : buildSummary(A, B, overall, phases, laneCurated ? curated : null, lane, jg, tpA),
       rangeText: rangeStr, duo, jungle: jg,
       itemSpike, foeItemSpike, itemRows, counterItems, pickCounter, itemNote, foeBuild,
       textbook, theirTips, watch: enemyNotes(A, B, lane),
@@ -889,6 +1092,15 @@
       if (overall > -1.2) return { t: '线权小劣', sub: '用技能清线保塔，跟打野节奏游走，别无视野过河道', k: 'slight-bad', en: 'SLIGHT DOWN' };
       if (overall > -2.2) return { t: '线权劣势', sub: '塔前清线吃经验，插好两侧河道真眼，等打野与边路支援', k: 'bad', en: 'TOUGH MID' };
       return { t: '线权大劣', sub: '守住中一塔与等级，别在中路被单杀，靠团战补发育', k: 'great-bad', en: 'NIGHTMARE' };
+    }
+    if (lane === 'bot' || lane === 'support') {
+      if (overall >= 2.2) return { t: '下路大优', sub: '抢 2 级与换血全面压制，把优势换成镀层与小龙节奏', k: 'great', en: 'BOT GAP' };
+      if (overall >= 1.2) return { t: '下路占优', sub: '主动抢 2 级压线换血，围绕第一条小龙扩大优势', k: 'adv', en: 'BOT WIN' };
+      if (overall >= 0.45) return { t: '下路小优', sub: '对线细节略占上风，稳住视野防 3 级打野抓下即可压制', k: 'slight', en: 'SLIGHT EDGE' };
+      if (overall > -0.45) return { t: '下路五五开', sub: '双人路均势，胜负看抢 2 级、辅助先手命中率与打野节奏', k: 'even', en: 'EVEN BOT' };
+      if (overall > -1.2) return { t: '下路小劣', sub: '稳健补刀保血量，站辅助保护位防先手，等打野或中期团战', k: 'slight-bad', en: 'SLIGHT DOWN' };
+      if (overall > -2.2) return { t: '下路劣势', sub: '让线回推塔前补刀，保住等级与血量，避免被越塔滚雪球', k: 'bad', en: 'TOUGH BOT' };
+      return { t: '下路大劣', sub: '塔下吃经验保发育，别被强开送双杀，靠中后期团战翻盘', k: 'great-bad', en: 'NIGHTMARE' };
     }
     if (overall >= 2.2) return { t: '大优对位', sub: '从 1 级压到 16 级，把优势换成镀层、单带与资源', k: 'great', en: 'HARD WIN' };
     if (overall >= 1.2) return { t: '优势对位', sub: '主动压线换血，把优势换成镀层、峡谷先锋与单带', k: 'adv', en: 'WIN LANE' };
@@ -945,7 +1157,7 @@
   window.LOL_ENGINE = {
     analyze, champions: D.champions, champMap: CHAMP_MAP, classes: K.classes, lanes: K.lanes, dmgText: DMG_TEXT,
     version: D.version, classOrder: CLASS_ORDER, levels: LEVELS, phaseLabel, patchFor, patchList, isSupportChamp, laneDefault, laneOrder: LANE_ORDER,
-    recallForItem, activeItem, activeSumms
+    recallForItem, activeItem, activeSumms, laneSpikes
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = window.LOL_ENGINE;
 })();
