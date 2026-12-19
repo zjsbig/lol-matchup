@@ -9,23 +9,29 @@
   const FOCAL = window.LOL_FOCAL || {};
   const SPLASH_W = 1215, SPLASH_H = 717;
   let artFocusTimer = null;
-  // 根据每个英雄原画的人物焦点（LOL_FOCAL）和当前舞台尺寸，实时计算背景取景位置：
-  // 让英雄的脸/主体落在各自半区的 56% / 44% 处（靠近中线但不被 VS 与暗角遮住）
+  // 根据每个英雄原画的人物焦点（LOL_FOCAL）和当前舞台尺寸，使用 1.18x 安全焦距缩放，
+  // 确保横纵双轴均有足够平移余量，让左右双方英雄的人脸/主体严格居中对称且避开顶部标题区
   function applyArtFocus(side, id) {
     const art = $(side === 'me' ? '#art-me' : '#art-foe');
     if (!art || !id) return;
-    const f = FOCAL[id] || [0.5, 0.35];
+    const f = FOCAL[id] || [0.52, 0.30];
     const box = art.getBoundingClientRect();
     if (!box.width || !box.height) return;
-    const scale = Math.max(box.width / SPLASH_W, box.height / SPLASH_H);
-    const bgW = SPLASH_W * scale, bgH = SPLASH_H * scale;
-    const tx = side === 'me' ? 0.56 : 0.44; // 目标落点：面板内横向位置
-    const ty = 0.42;                         // 目标落点：面板内纵向位置（脸/上身）
-    const ox = bgW - box.width, oy = bgH - box.height;
-    const clampPct = v => Math.max(0, Math.min(100, v));
-    const px = ox > 1 ? clampPct(((f[0] * bgW - tx * box.width) / ox) * 100) : 50;
-    const py = oy > 1 ? clampPct(((f[1] * bgH - ty * box.height) / oy) * 100) : 50;
-    art.style.backgroundPosition = `${px.toFixed(2)}% ${py.toFixed(2)}%`;
+    const coverScale = Math.max(box.width / SPLASH_W, box.height / SPLASH_H);
+    // 1.18x 额外焦距余量：解决原 cover 模式下垂直余量 oy=0 导致人脸死贴顶部的根因
+    const scale = coverScale * 1.18;
+    const bgW = SPLASH_W * scale;
+    const bgH = SPLASH_H * scale;
+    // 左右严格镜像对称：各自落在半屏中央偏内黄金分割点（避开外侧选人卡片与中轴 VS 环）
+    const tx = side === 'me' ? 0.52 : 0.48;
+    // 未选人时下移至 0.44 完美避开大标题；双人就位隐藏大标题后抬升至 0.37 气场全开
+    const isDuel = !!(state.me && state.foe);
+    const ty = isDuel ? 0.37 : 0.44;
+    const clampVal = (v, min, max) => Math.max(min, Math.min(max, v));
+    const posX = clampVal(tx * box.width - f[0] * bgW, box.width - bgW, 0);
+    const posY = clampVal(ty * box.height - f[1] * bgH, box.height - bgH, 0);
+    art.style.backgroundSize = `${bgW.toFixed(1)}px ${bgH.toFixed(1)}px`;
+    art.style.backgroundPosition = `${posX.toFixed(1)}px ${posY.toFixed(1)}px`;
   }
   function refocusStage() {
     const me = state.me || state.showcase.me, foe = state.foe || state.showcase.foe;
@@ -146,9 +152,9 @@
   function itemName(id) { return (META && META.items && META.items[id]) || ''; }
   function spellName(key) { return (META && META.spells && META.spells[key]) || key; }
   const FEATURED = [
-    ['Yasuo', 'Zed'], ['Darius', 'Riven'], ['LeeSin', 'MasterYi'], ['Jinx', 'Caitlyn'],
-    ['Ahri', 'Katarina'], ['Teemo', 'Darius'], ['Garen', 'Riven'], ['Jax', 'Fiora'],
-    ['Leona', 'Morgana'], ['Kaisa', 'Ezreal'], ['Yone', 'Sylas'], ['Camille', 'Jax']
+    ['Yasuo', 'Zed'], ['Darius', 'Garen'], ['Ahri', 'Akali'], ['Jinx', 'Caitlyn'],
+    ['LeeSin', 'Viego'], ['Yone', 'Sylas'], ['Jax', 'Fiora'], ['Kaisa', 'Ezreal'],
+    ['Darius', 'Riven'], ['Camille', 'Jax']
   ];
   const LANE_ICON = { top: '⚔', jungle: '❖', mid: '✦', bot: '➶', support: '✚' };
   const SORT_LABEL = { key: '默认排序', early: '1-3 级最强', mid: '6-11 级最强', late: '后期最强', patch: '版本公告有改动' };
