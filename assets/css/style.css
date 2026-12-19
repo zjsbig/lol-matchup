@@ -891,3 +891,89 @@ main, .topbar, .footer { position: relative; z-index: 1; }
   .lane-bar { bottom: 86px; padding: 6px 8px; }
   .lane-bar-label { width: 100%; text-align: center; }
 }
+
+/* ===================== v6：下路双人组 2v2（射手+辅助双人选择与 2v2 报告） ===================== */
+.duo-bar { position: absolute; left: 50%; bottom: 138px; transform: translateX(-50%); z-index: 13; display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: rgba(7, 14, 27, .92); border: 1px solid rgba(200, 170, 110, .42); border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: calc(100vw - 28px); box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
+.duo-bar[hidden] { display: none; }
+.duo-side { display: flex; align-items: center; gap: 7px; }
+.duo-bar-k { font-size: 11px; color: var(--gold-3); letter-spacing: .06em; white-space: nowrap; }
+.duo-bar-x { font-family: var(--font-serif); font-size: 12px; color: var(--gold-2); white-space: nowrap; }
+.duo-slot { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: rgba(255, 255, 255, .05); border: 1px dashed rgba(200, 170, 110, .48); border-radius: 999px; color: var(--gold-1); font-size: 12px; cursor: pointer; transition: background .15s, border-color .15s; white-space: nowrap; }
+.duo-slot:hover { border-style: solid; background: rgba(200, 170, 110, .14); }
+.duo-slot.is-picked { border-style: solid; border-color: rgba(10, 200, 185, .58); background: rgba(10, 200, 185, .08); }
+.duo-slot.is-foe.is-picked { border-color: rgba(226, 87, 76, .58); background: rgba(226, 87, 76, .08); }
+.duo-slot img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.duo-slot-name { font-weight: 600; color: var(--text); }
+.duo-slot-role { font-size: 10px; color: var(--gold-3); }
+
+/* 双人路未补齐搭档时的提示 */
+.duo-prompt { margin: 18px 0; padding: clamp(16px, 2.2vw, 26px); background: linear-gradient(135deg, rgba(20, 22, 34, .95), rgba(8, 14, 26, .96)); border: 1px solid rgba(200, 170, 110, .42); }
+.duo-prompt-slots { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.duo-prompt-side { flex: 1; min-width: 260px; padding: 14px; background: rgba(6, 13, 26, .74); border: 1px solid var(--line-soft); border-top: 3px solid var(--teal); border-radius: 4px; }
+.duo-prompt-side--foe { border-top-color: var(--red); }
+.duo-prompt-k { font-family: var(--font-serif); font-size: 17px; color: var(--gold-1); display: block; margin-bottom: 10px; letter-spacing: .04em; }
+.duo-prompt-picks { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.duo-prompt-plus { color: var(--gold-3); font-size: 16px; }
+.duo-prompt-vs { font-family: var(--font-serif); font-weight: 900; font-size: 22px; color: var(--gold-2); }
+.duo-pick { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 6px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line-soft); border-radius: 999px; font-size: 13px; color: var(--text); }
+.duo-pick img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+.duo-pick b { font-weight: 700; }
+.duo-pick em { font-style: normal; font-size: 10.5px; color: var(--gold-3); border-left: 1px solid var(--line-soft); padding-left: 7px; }
+.duo-pick--add { cursor: pointer; border-style: dashed; border-color: rgba(200, 170, 110, .55); color: var(--gold-1); background: rgba(200, 170, 110, .08); padding: 9px 15px; font-family: var(--font-sans); transition: background .15s; }
+.duo-pick--add:hover { background: rgba(200, 170, 110, .18); border-style: solid; }
+
+/* 02 OP.GG 双人组卡片 */
+.duo-og-card { padding: 16px; }
+.duo-og-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.duo-og-side { font-size: 10.5px; padding: 2px 8px; border-radius: 99px; background: rgba(10, 200, 185, .14); color: var(--teal); border: 1px solid rgba(10, 200, 185, .35); }
+.og-card--foe .duo-og-side { background: rgba(226, 87, 76, .14); color: var(--red-2); border-color: rgba(226, 87, 76, .35); }
+.duo-og-head b { font-family: var(--font-serif); font-size: 20px; color: var(--gold-1); letter-spacing: .03em; }
+.duo-og-type { font-size: 11.5px; color: var(--muted); width: 100%; }
+.duo-og-heroes { display: flex; flex-direction: column; gap: 10px; }
+.duo-og-hero { display: flex; align-items: center; gap: 10px; padding: 10px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line-soft); border-radius: 4px; }
+.duo-og-hero > img { width: 46px; height: 46px; border-radius: 8px; border: 1px solid var(--line); object-fit: cover; flex-shrink: 0; background: #0a1526; }
+.duo-og-info { flex: 1; min-width: 0; }
+.duo-og-info b { display: block; font-family: var(--font-serif); font-size: 16px; color: var(--gold-1); line-height: 1.3; }
+.duo-og-info b small { font-family: var(--font-sans); font-size: 10.5px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+.og-stats--mini { gap: 5px; margin-top: 6px; }
+.og-stats--mini .og-stat { grid-template-columns: 44px minmax(0, 1fr) 48px; gap: 7px; }
+.og-stats--mini .og-stat-k { font-size: 11px; }
+.og-stats--mini .og-bar { height: 6px; }
+.og-stats--mini .og-stat b { font-size: 12px; }
+.duo-og-hero .og-tier { min-width: 50px; padding: 5px 7px; font-size: 17px; }
+.duo-og-hero .og-tier small { font-size: 8.5px; }
+.duo-og-syn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-soft); }
+.duo-og-syn > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line-soft); border-radius: 4px; }
+.duo-og-syn span { font-size: 11px; color: var(--gold-3); letter-spacing: .04em; }
+.duo-og-syn b { font-family: var(--font-serif); font-size: 20px; color: var(--gold-1); }
+.duo-og-syn.is-good b { color: #7df0bd; }
+.duo-og-syn.is-bad b { color: #ff9f95; }
+.duo-og-syn small { font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+.duo-best-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 11px; color: var(--muted); }
+.duo-best { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 3px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line-soft); border-radius: 99px; }
+.duo-best img { width: 18px; height: 18px; border-radius: 50%; }
+.duo-best b { color: var(--text-dim); font-weight: 600; }
+.duo-best em { font-style: normal; color: var(--gold-2); }
+
+/* 03 2v2 四人配置 */
+.setup-grid--duo { align-items: start; }
+.duo-setup-col { display: flex; flex-direction: column; gap: 12px; }
+.duo-setup-col-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: linear-gradient(90deg, rgba(10, 200, 185, .14), transparent); border-left: 3px solid var(--teal); }
+.duo-setup-col-head.is-foe { background: linear-gradient(90deg, rgba(226, 87, 76, .14), transparent); border-left-color: var(--red); }
+.duo-setup-col-head b { font-family: var(--font-serif); font-size: 18px; color: var(--gold-1); }
+.duo-setup-col-head span { font-size: 12.5px; color: var(--text-dim); }
+.duo-sub-summary { font-size: 13px; line-height: 1.75; color: var(--text-dim); margin-bottom: 12px; }
+.duo-sub-summary b { color: var(--gold-1); }
+.duo-sub-summary p { margin: 0 0 6px; }
+.og-counter-card--synergy { border-top: 3px solid var(--gold-2); }
+
+@media (max-width: 980px) {
+  .duo-og-syn { grid-template-columns: 1fr; }
+  .duo-prompt-vs { display: none; }
+}
+@media (max-width: 640px) {
+  .duo-bar { bottom: 122px; padding: 6px 8px; gap: 6px; }
+  .duo-bar-k { display: none; }
+  .duo-bar-x { font-size: 10px; }
+  .duo-slot { padding: 4px 8px; font-size: 11px; }
+}

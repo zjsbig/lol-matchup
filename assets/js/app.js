@@ -59,7 +59,7 @@
   const $$ = sel => Array.from(document.querySelectorAll(sel));
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-  const state = { me: null, foe: null, laneOverride: null, showcase: { me: null, foe: null } };
+  const state = { me: null, foe: null, meSup: null, foeSup: null, laneOverride: null, showcase: { me: null, foe: null } };
   const pickerState = { side: 'me', lane: 'all', cls: 'all', query: '' };
   const codexState = { lane: 'all', cls: 'all', query: '', sort: 'key' };
   let detailState = { id: null, ctx: null };
@@ -96,6 +96,57 @@
   function laneShort(c) { return c.lanes.map(l => K.lanes[l].replace('路', '') || K.lanes[l]).slice(0, 2).join('·'); }
   function powerOf(c, i) { return c.lv && c.lv[i] != null ? c.lv[i] : 60; }
   function champsInLane(lane) { return lane === 'all' ? E.champions : E.champions.filter(c => c.lanes.includes(lane)); }
+
+  /* ---------------- 双人路 2v2：搭档与角色判定 ---------------- */
+  function isDuoLane(l) { return l === 'bot' || l === 'support'; }
+  function supScore(c) {
+    let s = 0;
+    if (c.lanes.includes('support')) s += 3;
+    if (c.lanes.includes('bot')) s -= 2;
+    if (c.range <= 300) s += 1;
+    if (['enchanter', 'catcher', 'vanguard', 'magesup'].includes(c.cls)) s += 2;
+    if (c.cls === 'marksman') s -= 2;
+    return s;
+  }
+  function roleZh(c) {
+    if (!c) return '';
+    if (c.lanes.includes('support') && !c.lanes.includes('bot')) return '辅助';
+    if (c.lanes.includes('bot') && !c.lanes.includes('support')) return '射手';
+    return supScore(c) >= 3 ? '辅助' : '射手';
+  }
+  // 返回 { adc, sup, adcSlot, supSlot }，按英雄定位把同一方的两名英雄归到射手/辅助
+  function assignPair(x, y, xSlot, ySlot) {
+    if (!x) return { adc: y, sup: x, adcSlot: ySlot, supSlot: xSlot };
+    if (!y) return { adc: x, sup: y, adcSlot: xSlot, supSlot: ySlot };
+    return supScore(x) > supScore(y)
+      ? { adc: y, sup: x, adcSlot: ySlot, supSlot: xSlot }
+      : { adc: x, sup: y, adcSlot: xSlot, supSlot: ySlot };
+  }
+  function partnerLaneFor(main) {
+    if (!main) return 'support';
+    if (main.lanes.includes('support') && !main.lanes.includes('bot')) return 'bot';
+    if (main.lanes.includes('bot') && !main.lanes.includes('support')) return 'support';
+    return supScore(main) >= 3 ? 'bot' : 'support';
+  }
+  function pickerSideLabel(side) {
+    return { me: '我方英雄', foe: '对线英雄', meSup: '我方搭档', foeSup: '对手搭档' }[side] || '英雄';
+  }
+  function synergyBetween(adcId, supId) {
+    if (adcId === supId) return null;
+    const c = META && META.champions && META.champions[adcId];
+    const am = c && c.adc;
+    if (am && am.synergy && am.synergy.with) {
+      const hit = am.synergy.with.find(x => x.id === supId);
+      if (hit) return hit;
+    }
+    const cs = META && META.champions && META.champions[supId];
+    const sm = cs && cs.support;
+    if (sm && sm.synergy && sm.synergy.with) {
+      const hit = sm.synergy.with.find(x => x.id === adcId);
+      if (hit) return hit;
+    }
+    return null;
+  }
 
   /* ---------------- 顶部导航 ---------------- */
   function onScroll() {
@@ -190,12 +241,49 @@
     laneOpts.innerHTML = LANE_ORDER.map(l => `<button type="button" class="lane-chip${l === activeLane ? ' active' : ''}" data-lane="${l}" aria-pressed="${l === activeLane}">${esc(laneChipLabel(l))}</button>`).join('');
     const laneLabel = $('#lane-bar-label');
     if (laneLabel) laneLabel.textContent = state.laneOverride ? '对位分路（已选）' : '① 选择对位分路';
+
+    /* 双人路：搭档选择条 */
+    const duoOn = activeLane === 'bot' || activeLane === 'support';
+    const duoBar = $('#duo-bar');
+    duoBar.hidden = !duoOn;
+    if (duoOn) {
+      [['meSup', 'me', '#duo-slot-me', false], ['foeSup', 'foe', '#duo-slot-foe', true]].forEach(([ps, ms, sel, isFoe]) => {
+        const el = $(sel);
+        if (!el) return;
+        const p = state[ps], main = state[ms];
+        if (p) {
+          el.classList.add('is-picked');
+          el.innerHTML = `<img src="${iconUrl(p.id)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none'"><span class="duo-slot-name">${esc(p.name)}</span><span class="duo-slot-role">${esc(roleZh(p))}</span>`;
+        } else {
+          el.classList.remove('is-picked');
+          el.innerHTML = `<span class="duo-slot-empty">＋ 选择${partnerLaneFor(main) === 'support' ? '辅助' : '射手'}搭档</span>`;
+        }
+        el.classList.toggle('is-foe', isFoe);
+      });
+    }
+
     if (state.me && state.foe) {
-      statusBox.classList.add('ready');
-      statusText.textContent = `已就位 · ${r.laneName}对位（${r.laneFormat}）· 下方已生成开局 1 分钟速览、OP.GG 数据、推荐配置与 Counter 对位，下滑查看`;
+      if (duoOn && (!state.meSup || !state.foeSup)) {
+        statusBox.classList.remove('ready');
+        const who = !state.meSup && !state.foeSup ? '我方与对手的搭档' : (!state.meSup ? '我方搭档' : '对手搭档');
+        statusText.textContent = `双人路 2v2 · 已选 ${state.me.name} 与 ${state.foe.name}，请继续选择${who}（射手 + 辅助 组成双人组）`;
+      } else if (duoOn) {
+        const my = assignPair(state.me, state.meSup, 'me', 'meSup'), fo = assignPair(state.foe, state.foeSup, 'foe', 'foeSup');
+        statusBox.classList.add('ready');
+        statusText.textContent = `已就位 · 下路 2v2 双人组：${my.adc.name} + ${my.sup.name} vs ${fo.adc.name} + ${fo.sup.name} · 下方已生成 2v2 数据、配置与 Counter 报告`;
+      } else {
+        statusBox.classList.add('ready');
+        statusText.textContent = `已就位 · ${r.laneName}对位（${r.laneFormat}）· 下方已生成开局 1 分钟速览、OP.GG 数据、推荐配置与 Counter 对位，下滑查看`;
+      }
     } else {
       statusBox.classList.remove('ready');
-      if (state.laneOverride && state.me) statusText.textContent = `分路：${laneChipLabel(state.laneOverride)} · 已选 ${state.me.name}，再选择对线英雄即可生成报告`;
+      if (duoOn) {
+        if (state.me && !state.meSup) statusText.textContent = `双人路 2v2 · 已选 ${state.me.name}（${roleZh(state.me)}），请选择搭档`;
+        else if (state.foe && !state.foeSup) statusText.textContent = `双人路 2v2 · 已选对手 ${state.foe.name}（${roleZh(state.foe)}），请选择其搭档`;
+        else if (state.me) statusText.textContent = `双人路 2v2 · 已选 ${state.me.name}，请继续选择对线英雄与双方搭档`;
+        else statusText.textContent = '已选双人路 · 按顺序选择我方射手/辅助、对手射手/辅助（共 4 位英雄）';
+      }
+      else if (state.laneOverride && state.me) statusText.textContent = `分路：${laneChipLabel(state.laneOverride)} · 已选 ${state.me.name}，再选择对线英雄即可生成报告`;
       else if (state.laneOverride && state.foe) statusText.textContent = `分路：${laneChipLabel(state.laneOverride)} · 已选对线英雄 ${state.foe.name}，再选择你的英雄`;
       else if (state.laneOverride) statusText.textContent = `已选分路：${laneChipLabel(state.laneOverride)} · 点击左右两侧选择双方英雄`;
       else if (state.me) statusText.textContent = `已选择 ${state.me.name}，再选择对线英雄即可生成报告（也可先选上方分路）`;
@@ -288,14 +376,15 @@
   /* ---------------- 英雄选择弹窗（英雄大全） ---------------- */
   function renderPicker() {
     const side = pickerState.side;
-    const otherId = side === 'me' ? (state.foe && state.foe.id) : (state.me && state.me.id);
+    const pickedIds = ['me', 'foe', 'meSup', 'foeSup'].filter(s => s !== side && state[s]).map(s => state[s].id);
+    const otherId = pickedIds.length ? pickedIds[0] : null;
     $('#picker-lanes').innerHTML = laneTabsHtml(pickerState, 'plane');
     $('#picker-classes').innerHTML = classChipsHtml(pickerState, 'pcls');
     const q = pickerState.query.trim();
-    const list = filterList(null, pickerState).filter(c => c.id !== otherId);
+    const list = filterList(null, pickerState).filter(c => !pickedIds.includes(c.id));
     let html = '';
     if (!q && pickerState.lane === 'all' && pickerState.cls === 'all') {
-      const recent = getRecent().map(id => E.champMap[id]).filter(Boolean).filter(c => c.id !== otherId);
+      const recent = getRecent().map(id => E.champMap[id]).filter(Boolean).filter(c => !pickedIds.includes(c.id));
       if (recent.length) {
         html += `<div class="picker-section-label">最近使用</div>` + recent.map(c => cardHtml(c, { picker: true })).join('');
       }
@@ -307,19 +396,25 @@
     const panel = picker.querySelector('.modal-panel');
     if (panel) panel.scrollTop = 0;
     const cnt = $('#picker-count');
-    cnt.textContent = `共 ${list.length} 位英雄${pickerState.lane !== 'all' ? ' · ' + K.lanes[pickerState.lane] : ''}${pickerState.cls !== 'all' ? ' · ' + K.classes[pickerState.cls].name : ''}${q ? ' · 搜索“' + q + '”' : ''}${otherId ? ' · 已选对手不可重复选择' : ''}`;
+    cnt.textContent = `共 ${list.length} 位英雄${pickerState.lane !== 'all' ? ' · ' + K.lanes[pickerState.lane] : ''}${pickerState.cls !== 'all' ? ' · ' + K.classes[pickerState.cls].name : ''}${q ? ' · 搜索“' + q + '”' : ''}${pickedIds.length ? ' · 已选英雄不可重复' : ''}`;
     $('#picker-clear').hidden = !q;
   }
 
   function openPicker(side) {
     pickerState.side = side;
-    // 已选分路时，选人列表默认按该分路筛选，选完一侧自动切到另一侧
-    pickerState.lane = state.laneOverride || 'all';
+    const isPartner = side === 'meSup' || side === 'foeSup';
+    const main = side === 'meSup' ? state.me : (side === 'foeSup' ? state.foe : null);
+    // 主英雄：按已选分路筛选；搭档：自动按相对位置筛选（射手配辅助、辅助配射手）
+    pickerState.lane = isPartner ? partnerLaneFor(main) : (state.laneOverride || 'all');
     pickerState.cls = 'all'; pickerState.query = '';
+    const isFoeSide = side === 'foe' || side === 'foeSup';
     const sideEl = $('#picker-side');
-    sideEl.textContent = side === 'me' ? '我方英雄 · 正在选择' : '对线英雄 · 正在选择';
-    sideEl.className = 'picker-side' + (side === 'foe' ? ' picker-side--foe' : '');
-    $('#picker-title').textContent = (side === 'me' ? '英雄大全 · 选择你的英雄' : '英雄大全 · 选择对线英雄') + (state.laneOverride ? `（${K.lanes[state.laneOverride]}）` : '');
+    sideEl.textContent = pickerSideLabel(side) + ' · 正在选择';
+    sideEl.className = 'picker-side' + (isFoeSide ? ' picker-side--foe' : '');
+    const titleMap = { me: '选择你的英雄', foe: '选择对线英雄', meSup: '选择我方搭档', foeSup: '选择对手搭档' };
+    const roleWord = isPartner ? (pickerState.lane === 'support' ? '辅助' : '射手') : '';
+    const laneTxt = isPartner ? (roleWord ? `（${roleWord}）` : '') : (state.laneOverride ? `（${K.lanes[state.laneOverride]}）` : '');
+    $('#picker-title').textContent = `英雄大全 · ${titleMap[side]}${laneTxt}`;
     $('#picker-search').value = '';
     renderPicker();
     picker.hidden = false;
@@ -450,20 +545,31 @@
   function applyPick(side, id) {
     const champ = E.champMap[id];
     if (!champ) return;
-    const other = side === 'me' ? state.foe : state.me;
-    if (other && other.id === id) { toast('双方不能选择同一位英雄'); return; }
+    const others = ['me', 'foe', 'meSup', 'foeSup'].filter(s => s !== side && state[s]);
+    if (others.some(c => c.id === id)) { toast('当前双方阵容已选择该英雄，不能重复选择'); return; }
     state[side] = champ;
     pushRecent(id);
     closeDetail();
     renderStage();
     updateUrl();
-    const otherSide = side === 'me' ? 'foe' : 'me';
-    const otherEmpty = otherSide === 'foe' ? !state.foe : !state.me;
-    if (otherEmpty) {
-      // 选完一侧后保持分路筛选，直接切换到另一侧继续选人
-      toast(`已选择 ${champ.name}，请继续选择${otherSide === 'foe' ? '对线英雄' : '你的英雄'}`);
-      openPicker(otherSide);
-      return;
+    const rr = analyzeNow();
+    const duoNow = state.laneOverride ? isDuoLane(state.laneOverride) : (rr ? isDuoLane(rr.lane) : false);
+    if (duoNow) {
+      const order = ['me', 'meSup', 'foe', 'foeSup'];
+      const next = order.find(s => !state[s]);
+      if (next) {
+        const nextLabel = { me: '你的英雄', meSup: '我方搭档', foe: '对线英雄', foeSup: '对手搭档' }[next];
+        toast(`已选择 ${champ.name}（${roleZh(champ)}），请继续选择${nextLabel}`);
+        openPicker(next);
+        return;
+      }
+    } else {
+      const otherSide = side === 'me' ? 'foe' : 'me';
+      if (!state[otherSide]) {
+        toast(`已选择 ${champ.name}，请继续选择${otherSide === 'foe' ? '对线英雄' : '你的英雄'}`);
+        openPicker(otherSide);
+        return;
+      }
     }
     if (pickerOpen) closePicker();
     runAnalysis({ scroll: true });
@@ -477,8 +583,13 @@
       const r = analyzeNow();
       const ln = state.laneOverride || (r ? r.lane : null);
       if (ln) url.searchParams.set('lane', ln); else url.searchParams.delete('lane');
+      if (ln && isDuoLane(ln)) {
+        if (state.meSup) url.searchParams.set('ms', state.meSup.id); else url.searchParams.delete('ms');
+        if (state.foeSup) url.searchParams.set('fs', state.foeSup.id); else url.searchParams.delete('fs');
+      } else { url.searchParams.delete('ms'); url.searchParams.delete('fs'); }
     } else {
       url.searchParams.delete('me'); url.searchParams.delete('vs');
+      url.searchParams.delete('ms'); url.searchParams.delete('fs');
       if (state.laneOverride) url.searchParams.set('lane', state.laneOverride); else url.searchParams.delete('lane');
     }
     history.replaceState(null, '', url.toString());
@@ -550,6 +661,53 @@
 
     /* 分路切换 + 分路信息 */
     const laneSwitch = `<div class="report-lane-switch">` + r.laneOptions.map(l => `<button type="button" class="lane-chip${l === r.lane ? ' active' : ''}" data-report-lane="${l}">${esc(laneChipLabel(l))}</button>`).join('') + `</div>`;
+
+    /* 双人路但未选齐双方搭档：提示补齐 4 人 2v2 阵容 */
+    if (isDuoLane(r.lane) && !(state.meSup && state.foeSup)) {
+      const pickBox = (c, slotKey, addSide, addText, isFoeSide) => c
+        ? `<span class="duo-pick is-picked${isFoeSide ? ' is-foe' : ''}"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><b>${esc(c.name)}</b><em>${esc(roleZh(c))}</em></span>`
+        : `<button class="duo-pick duo-pick--add" type="button" data-open-partner="${slotKey}">${esc(addText)}</button>`;
+      const meSupRole = partnerLaneFor(state.me) === 'support' ? '辅助' : '射手';
+      const foeSupRole = partnerLaneFor(state.foe) === 'support' ? '辅助' : '射手';
+      reportBody.innerHTML = `
+        <div class="report-head reveal">
+          <div>
+            <div class="eyebrow"><i></i>双人路 2v2 对位报告<i></i></div>
+            <h2 class="report-title">${esc(A.name)}<i>VS</i>${esc(B.name)}</h2>
+            <div class="report-meta">
+              <span class="pill pill--gold">${r.laneName} · 双人路 2v2</span>
+              <span class="pill pill--muted">需要补齐双方搭档</span>
+              <span class="pill pill--muted">S16 · ${VERSION}</span>
+              ${E.patchList().patch ? `<span class="pill pill--gold">版本 ${esc(E.patchList().patch)}</span>` : ''}
+            </div>
+            ${laneSwitch}
+          </div>
+        </div>
+        <section class="duo-prompt reveal">
+          <div class="sec-bar"><span class="step-tag">!</span><div><b>双人路是 2v2 对位：请先补齐双方搭档</b><span>下路要把“我方射手 + 我方辅助”和“对手射手 + 对手辅助”放在一起比较，才能生成 2v2 双人组数据、组合克制与整体打法。</span></div></div>
+          <div class="duo-prompt-slots">
+            <div class="duo-prompt-side duo-prompt-side--me">
+              <span class="duo-prompt-k">我方组合</span>
+              <div class="duo-prompt-picks">
+                ${state.me ? `<span class="duo-pick is-picked"><img src="${iconUrl(state.me.id)}" alt="${esc(state.me.name)}" loading="lazy"><b>${esc(state.me.name)}</b><em>${esc(roleZh(state.me))}</em></span>` : '<span class="duo-pick">未选择我方英雄</span>'}
+                <span class="duo-prompt-plus">+</span>
+                ${pickBox(state.meSup, 'meSup', 'me', `＋ 选择我方${meSupRole}搭档`, false)}
+              </div>
+            </div>
+            <span class="duo-prompt-vs">VS</span>
+            <div class="duo-prompt-side duo-prompt-side--foe">
+              <span class="duo-prompt-k">对手组合</span>
+              <div class="duo-prompt-picks">
+                ${state.foe ? `<span class="duo-pick is-picked is-foe"><img src="${iconUrl(state.foe.id)}" alt="${esc(state.foe.name)}" loading="lazy"><b>${esc(state.foe.name)}</b><em>${esc(roleZh(state.foe))}</em></span>` : '<span class="duo-pick">未选择对手英雄</span>'}
+                <span class="duo-prompt-plus">+</span>
+                ${pickBox(state.foeSup, 'foeSup', 'foe', `＋ 选择对手${foeSupRole}搭档`, true)}
+              </div>
+            </div>
+          </div>
+        </section>`;
+      return;
+    }
+
     const laneBanner = `
       <div class="lane-banner reveal">
         <div class="lane-banner-icon">${r.laneInfo.icon || '◈'}</div>
@@ -719,9 +877,9 @@
     </section>`;
 
     /* ---------- 03 本局配置：符文 / 召唤师技能 / 加点 / 出装 ---------- */
-    const setupCard = (c, m, isFoe) => {
+    const setupCard = (c, m, isFoe, roleTag) => {
       const cls = 'setup-card ' + (isFoe ? 'setup-card--foe' : 'setup-card--me');
-      const headBase = `<div class="setup-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div><b>${esc(c.name)}</b><span>${m ? esc(POS_ZH[m._pos] || '') + ' · ' + (TIER_LABEL[m.tier] || '') + ' · 胜率 ' + pctTxt(m.win) : '暂无 OP.GG 样本'}</span></div><span class="setup-side-tag">${isFoe ? '对线英雄' : '我方英雄'}</span></div>`;
+      const headBase = `<div class="setup-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div><b>${esc(c.name)}</b><span>${m ? esc(POS_ZH[m._pos] || '') + ' · ' + (TIER_LABEL[m.tier] || '') + ' · 胜率 ' + pctTxt(m.win) : '暂无 OP.GG 样本'}</span></div><span class="setup-side-tag">${roleTag || (isFoe ? '对线英雄' : '我方英雄')}</span></div>`;
       if (!m) {
         const bb = c.build;
         return `<div class="${cls}">${headBase}
@@ -903,7 +1061,308 @@
       fold(laneExtra ? '08' : '07', '英雄档案', '双方质变点 · 装备质变 · 分等级强度 · 连招', `<div class="profiles">${profileHtml(A, aCls, false)}${profileHtml(B, bCls, true)}</div>`)
     ].filter(Boolean).join('');
 
-    reportBody.innerHTML = `
+    /* ==================== 双人路 2v2 专属报告 ==================== */
+    let duoHtml = '';
+    if (isDuoLane(r.lane) && state.meSup && state.foeSup) {
+      const myPair = assignPair(state.me, state.meSup, 'me', 'meSup');
+      const foePair = assignPair(state.foe, state.foeSup, 'foe', 'foeSup');
+      const A2 = myPair.adc, AS = myPair.sup, B2 = foePair.adc, BS = foePair.sup;
+      const rAdc = E.analyze(A2.id, B2.id, 'bot');
+      const rSup = E.analyze(AS.id, BS.id, 'support');
+      const mA2 = metaFor(A2.id, 'bot') || metaFor(A2.id, 'bot'), mAS = metaFor(AS.id, 'support');
+      const mB2 = metaFor(B2.id, 'bot'), mBS = metaFor(BS.id, 'support');
+      const synMy = synergyBetween(A2.id, AS.id), synFoe = synergyBetween(B2.id, BS.id);
+      const SUP_OVR = { Braum: 'enchanter', Taric: 'enchanter', TahmKench: 'enchanter', Morgana: 'enchanter', Rakan: 'engage', Pyke: 'engage', Bard: 'catcher', Senna: 'mage', Seraphine: 'enchanter', Karma: 'mage', Lux: 'mage', Swain: 'mage' };
+      const supType2 = c => {
+        if (SUP_OVR[c.id]) return SUP_OVR[c.id];
+        if (c.cls === 'enchanter') return 'enchanter';
+        if (c.cls === 'vanguard' || c.cls === 'catcher') return 'engage';
+        return 'mage';
+      };
+      const DLR = (window.LOL_LANE && window.LOL_LANE.duoRules) || {};
+      const LADC = (window.LOL_LANE && window.LOL_LANE.adc) || {};
+      const stA = supType2(AS), stB = supType2(BS);
+      const aAdcInfo = LADC[A2.id] || null, bAdcInfo = LADC[B2.id] || null;
+      const typeA = aAdcInfo ? aAdcInfo.type : (K.classes[A2.cls].name + '下路');
+      const typeB = bAdcInfo ? bAdcInfo.type : (K.classes[B2.cls].name + '下路');
+      const supNameA = (DLR[stA] || {}).name || '辅助', supNameB = (DLR[stB] || {}).name || '辅助';
+      const compA = { label: `${typeA} × ${supNameA}`, vsTxt: (((DLR[stA] || {}).vs || {})[stB]) || '', adcNote: aAdcInfo ? aAdcInfo.note : (A2.tip || ''), supTip: AS.tip || '' };
+      const compB = { label: `${typeB} × ${supNameB}`, vsTxt: (((DLR[stB] || {}).vs || {})[stA]) || '', adcNote: bAdcInfo ? bAdcInfo.note : (B2.tip || ''), supTip: BS.tip || '' };
+
+      const duoAdvice2 = (lv, winner) => {
+        const winTxt = lv === 1
+          ? `1 级抢先手：${AS.name} 站外侧草丛/兵线侧翼给压力，${A2.name} 卡射程补刀顺带消耗`
+          : lv === 2 ? `抢 2 级一波：第二波兵第一只阵亡瞬间升 2，${AS.name} 立刻先手控人，${A2.name} 跟满伤害 + 引燃`
+          : lv === 3 ? `3 级辅助双技能齐全是第一击杀点：${AS.name} 先手控住 → ${A2.name} 跟伤害，没击杀就退回兵线后`
+          : lv === 6 ? `6 级双大招：${AS.name} 大招先手控住 ${B2.name}，${A2.name} 大招收割；留闪现躲 ${BS.name} 反手`
+          : lv === 11 ? `11 级转线 / 小龙团：双人组先推线再落位控龙，别在下路单带被包`
+          : `16 级决胜团：围绕 ${A2.name} 输出，${AS.name} 保排或开团，紧跟队伍`;
+        const defTxt = lv === 1
+          ? `1 级别被白嫖：站塔前等兵线过来，${BS.name} 往前压就后撤，让 ${A2.name} 只补最后一刀`
+          : lv === 2 ? `2 级别被抢 2 级：若对手先到 2 级就退到塔前，${AS.name} 留保护/反手技能`
+          : lv === 3 ? `3 级别硬接先手：${BS.name} 上来控人时先交护盾/闪现保 ${A2.name}，再反手打一套逼退`
+          : lv === 6 ? `6 级别硬接双大招：${BS.name} 大招起手时 ${AS.name} 立刻反手或拉开，血线低于一半直接回城`
+          : lv === 11 ? `11 级别在没视野的河道/野区接团，先保 ${A2.name} 别被切`
+          : `16 级别单走：紧跟队伍，让 ${AS.name} 贴身保护 ${A2.name}`;
+        if (winner === 'me') return `我方 L${lv} 更强：${winTxt}`;
+        if (winner === 'foe') return `对手 L${lv} 更强：${defTxt}`;
+        return `L${lv} 双方接近：谁先手谁占便宜——${winTxt}；被先手则${defTxt}`;
+      };
+      const duoLevels = rAdc.levels.map((x, i) => {
+        const y = rSup.levels[i];
+        const aPow = Math.round((x.aPow + y.aPow) / 2), bPow = Math.round((x.bPow + y.bPow) / 2);
+        const diff = aPow - bPow;
+        const winner = diff >= 4 ? 'me' : (diff <= -4 ? 'foe' : 'even');
+        return { lv: x.lv, short: x.short, aPow, bPow, diff, winner, advice: duoAdvice2(x.lv, winner) };
+      });
+      const duoWin = (() => {
+        let w = Math.round((rAdc.winRate + rSup.winRate) / 2);
+        if (synMy) w += Math.round((synMy.win - 0.5) * 40);
+        if (synFoe) w -= Math.round((synFoe.win - 0.5) * 40);
+        return Math.max(22, Math.min(78, w));
+      })();
+      const verdict = duoWin >= 64 ? { k: 'great', t: '明显占优' }
+        : duoWin >= 56 ? { k: 'slight', t: '略占上风' }
+        : duoWin >= 45 ? { k: '', t: '五五开' }
+        : duoWin >= 37 ? { k: 'slight-bad', t: '略处下风' }
+        : { k: 'great-bad', t: '明显劣势' };
+      const strongLv2 = duoLevels.filter(x => x.winner === 'me'), foeLv2 = duoLevels.filter(x => x.winner === 'foe');
+      const rangeGap2 = A2.range - B2.range;
+      const summary2 = `我方组合 ${A2.name}（${roleZh(A2)}）+ ${AS.name}（${roleZh(AS)}），${compA.label}；对手 ${B2.name} + ${BS.name}，${compB.label}。综合推演胜率 ${duoWin}%，${verdict.t}${strongLv2.length ? `，强势等级 ${strongLv2.map(x => x.short).join(' / ')}` : ''}${foeLv2.length ? `，需避开对手强势等级 ${foeLv2.map(x => x.short).join(' / ')}` : ''}。${compA.vsTxt || ''}`;
+      const duoTips = [
+        `组合定位：我方「${compA.label}」（${A2.name} + ${AS.name}）对 对手「${compB.label}」（${B2.name} + ${BS.name}）。${compA.vsTxt || '按谁先手谁占优处理：先看双方辅助类型决定压线还是稳线。'}`,
+        `1 级站位：射手 ${A2.name} 射程 ${A2.range} vs ${B2.name} ${B2.range}（${rangeGap2 > 0 ? `我方远 ${rangeGap2} 码，卡射程偷点` : (rangeGap2 < 0 ? `我方短 ${-rangeGap2} 码，别站进对手射程补刀` : '射程相同，拼补刀僵直')}）；辅助 ${AS.name}（射程 ${AS.range}）站射手侧前方一个身位——硬开/钩子型站外侧草丛，软辅/法辅站侧后。`,
+        `抢 2 级：第二波兵第一只阵亡瞬间升 2 级——我方 L2 强度 ${duoLevels[1].aPow} vs 对手 ${duoLevels[1].bPow}，${duoLevels[1].winner === 'me' ? '主动抢 2 级先手打一波' : (duoLevels[1].winner === 'foe' ? '对手 2 级更强，前两波别硬推，留技能防先手' : '均势抢 2 级，谁先到 2 级谁先手')}。`,
+        `3 级与 6 级窗口：3 级辅助双技能齐全是第一击杀点；6 级双大招——${duoLevels[3].winner === 'me' ? '我方 6 级更强，主动开大逼闪或击杀' : (duoLevels[3].winner === 'foe' ? '对手 6 级更强，留闪现与保护技能反手' : '6 级均势，等对手大招交空再反打')}。`,
+        `兵线管理：想压就慢推（只补最后一刀）把兵线控在对手塔前吃镀层；被压就快速清线回推，别让兵线停在对手塔前被控线；小龙刷新前 30 秒先把线推出去再回城。`,
+        `视野与防抓：2:30-3:30 对手打野到 3 级，河道草与三角草必须给眼；压线时辅助站外侧草丛开视野，对手辅助消失立刻后撤报点。`,
+        `回城与装备：推完炮车线或击杀后立刻回城，${A2.name} 优先补出「${A2.item.n}」开始质变，${AS.name} 优先补控制/功能装与真眼；先掉一塔的一方转中吃线。`,
+        `我方组合要点：${compA.adcNote} ${compA.supTip ? '辅助：' + compA.supTip : ''}`
+      ];
+
+      /* 02 OP.GG 2v2 双人组卡 */
+      const duoOgCard = (pair, mAdc, mSup, isFoe) => {
+        const cls = 'og-card duo-og-card' + (isFoe ? ' og-card--foe' : '');
+        const heroRow = (c, m, role) => {
+          if (!m) return `<div class="duo-og-hero"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div class="duo-og-info"><b>${esc(c.name)} <small>${role} · 暂无 OP.GG 样本</small></b></div></div>`;
+          const stat = (label, val) => `<div class="og-stat"><span class="og-stat-k">${label}</span><div class="og-bar"><i style="width:${Math.max(4, Math.min(100, (val || 0) * 100))}%"></i></div><b>${pctTxt(val)}</b></div>`;
+          return `<div class="duo-og-hero">
+            <img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy">
+            <div class="duo-og-info">
+              <b>${esc(c.name)} <small>${role} · 同位置第 ${m.rank || '—'} 名${m._fallback ? `（按${POS_ZH[m._pos] || ''}位数据）` : ''}</small></b>
+              <div class="og-stats og-stats--mini">${stat('胜率', m.win)}${stat('登场率', m.pick)}${stat('禁用率', m.ban)}</div>
+            </div>
+            <span class="og-tier og-tier--${m.tier}">${TIER_LABEL[m.tier] || 'T?'}<small>${TIER_DESC[m.tier] || ''}</small></span>
+          </div>`;
+        };
+        const avgWin = (mAdc && mSup) ? (mAdc.win + mSup.win) / 2 : (mAdc ? mAdc.win : (mSup ? mSup.win : null));
+        const syn = synergyBetween(pair.adc.id, pair.sup.id);
+        const bestList = (mAdc && mAdc.synergy && mAdc.synergy.with) || (mSup && mSup.synergy && mSup.synergy.with) || [];
+        const bestHtml = bestList.slice(0, 4).map(x => {
+          const ch = E.champMap[x.id];
+          return ch ? `<span class="duo-best"><img src="${iconUrl(ch.id)}" alt="${esc(ch.name)}" loading="lazy"><b>${esc(ch.name)}</b><em>${pctTxt(x.win)}</em></span>` : '';
+        }).join('');
+        return `<div class="${cls}">
+          <div class="duo-og-head"><span class="duo-og-side">${isFoe ? '对手组合' : '我方组合'}</span><b>${esc(pair.adc.name)} + ${esc(pair.sup.name)}</b><span class="duo-og-type">${esc(isFoe ? compB.label : compA.label)}</span></div>
+          <div class="duo-og-heroes">${heroRow(pair.adc, mAdc, '射手')}${heroRow(pair.sup, mSup, '辅助')}</div>
+          <div class="duo-og-syn ${syn ? (syn.win >= 0.5 ? 'is-good' : 'is-bad') : ''}">
+            <div><span>OP.GG 双人组胜率</span><b>${syn ? pctTxt(syn.win) : '暂无精确组合样本'}</b><small>${syn ? `样本 ${syn.games || '—'} 场 · 组合登场占比 ${pctTxt(syn.share)}` : '该组合未进入当前分路前 10 热门双人组'}</small></div>
+            <div><span>双人平均胜率</span><b>${pctTxt(avgWin)}</b><small>射手与辅助同位置胜率平均</small></div>
+          </div>
+          ${bestHtml ? `<div class="duo-best-row"><span>OP.GG 热门搭配：</span>${bestHtml}</div>` : ''}
+        </div>`;
+      };
+
+      const metaLabel2 = META ? `${META.region} · ${META.tier} · 版本 ${META.patch}` : '';
+      const duoQuickHtml = `
+        <section class="quick reveal">
+          <div class="sec-bar sec-bar--quick"><span class="step-tag">01</span><div><b>开局 1 分钟速览 · 双人路 2v2</b><span>对局加载时先看这里：哪边组合强、几级能打、怎么打、带什么</span></div></div>
+          <div class="quick-top">
+            <div class="quick-verdict quick-verdict--${verdict.k}">
+              <div class="quick-kicker">双人路 2v2 · ${esc(r.laneInfo.name)} · 我方组合视角</div>
+              <div class="quick-title">${verdict.t}</div>
+              <div class="quick-sub">${esc(A2.name)} + ${esc(AS.name)}　vs　${esc(B2.name)} + ${esc(BS.name)}</div>
+              <div class="odds">
+                <div class="odds-names"><span>我方组合 ${esc(A2.name)}+${esc(AS.name)}</span><span>对手组合 ${esc(B2.name)}+${esc(BS.name)}</span></div>
+                <div class="odds-bar"><div class="odds-fill" data-w="${duoWin}"></div><div class="odds-mid"></div></div>
+                <div class="odds-nums"><span>${duoWin}%</span><span>${100 - duoWin}%</span></div>
+              </div>
+              <p class="quick-summary">${esc(summary2)}</p>
+            </div>
+            <div class="quick-facts">
+              <div class="quick-fact"><span>我方强势等级</span><div class="spike-chips">${strongLv2.length ? strongLv2.map(x => `<span class="chip">${x.short} 我方占优 ${x.aPow}:${x.bPow}</span>`).join('') : '<span class="chip chip--mute">无明显优势等级，靠先手与配合</span>'}</div></div>
+              <div class="quick-fact"><span>对手强势等级</span><div class="spike-chips">${foeLv2.length ? foeLv2.map(x => `<span class="chip chip--foe">${x.short} 对手占优 ${x.aPow}:${x.bPow}</span>`).join('') : '<span class="chip chip--mute">对手没有明显强势等级</span>'}</div></div>
+              <div class="quick-fact"><span>组合类型</span><div class="quick-fact-text">我方「${esc(compA.label)}」　｜　对手「${esc(compB.label)}」</div></div>
+              <div class="quick-fact"><span>射手射程</span><div class="quick-fact-text">${esc(A2.name)} ${A2.range} 码 vs ${esc(B2.name)} ${B2.range} 码${rangeGap2 > 0 ? `（我方远 ${rangeGap2} 码）` : (rangeGap2 < 0 ? `（我方短 ${-rangeGap2} 码）` : '（射程相同）')} · 辅助：${esc(AS.name)} ${AS.range} vs ${esc(BS.name)} ${BS.range}</div></div>
+              <div class="quick-fact"><span>OP.GG 组合</span><div class="quick-fact-text">我方：${synMy ? `组合胜率 <b>${pctTxt(synMy.win)}</b>（${synMy.games || '—'} 场）` : '暂无精确组合样本'}　｜　对手：${synFoe ? `组合胜率 <b>${pctTxt(synFoe.win)}</b>（${synFoe.games || '—'} 场）` : '暂无精确组合样本'}</div></div>
+              <div class="quick-fact"><span>装备质变点</span><div class="quick-fact-text">我方 ${esc(A2.name)} 出完「${esc(A2.item.n)}」质变；对手 ${esc(B2.name)} 出完「${esc(B2.item.n)}」质变，那波别硬拼。</div></div>
+            </div>
+          </div>
+          <div class="quick-list">
+            <div class="quick-list-title">开局 1 分钟速查 <small>按顺序看完即可开局：${esc(A2.name)} + ${esc(AS.name)} 对 ${esc(B2.name)} + ${esc(BS.name)} · 下路 2v2</small></div>
+            ${[
+              { k: '1 级', t: duoLevels[0].advice },
+              { k: '2 级', t: duoLevels[1].advice },
+              { k: '3 级', t: duoLevels[2].advice },
+              { k: '6 级', t: duoLevels[3].advice },
+              { k: '首件成装', t: `我方 ${A2.name} 质变成装「${A2.item.n}」——${A2.item.d}；对手 ${B2.name} 先出「${B2.item.n}」——${B2.item.d}` },
+              { k: '最需注意', t: `${rAdc.watch[0] || ''} ${rSup.watch[0] || ''}`.trim() }
+            ].map((it, i) => `<div class="quick-item"><span class="quick-num">${i + 1}</span><span class="quick-k">${it.k}</span><span class="quick-v">${esc(it.t)}</span></div>`).join('')}
+          </div>
+        </section>`;
+
+      const duoOgSection = `<section class="og-section reveal">
+        <div class="sec-bar"><span class="step-tag">02</span><div><b>OP.GG 2v2 双人组数据对比</b><span>${esc(metaLabel2)} · 我方射手 + 辅助 vs 对手射手 + 辅助：梯度、胜率、登场率、禁用率与双人组胜率</span></div><span class="og-badge">OP.GG</span></div>
+        <div class="og-duel">${duoOgCard(myPair, mA2, mAS, false)}${duoOgCard(foePair, mB2, mBS, true)}</div>
+      </section>`;
+
+      const duoSetupSection = `<section class="setup reveal">
+        <div class="sec-bar"><span class="step-tag">03</span><div><b>本局 2v2 配置 · 四人照抄</b><span>我方射手 + 我方辅助 与 对手射手 + 对手辅助 的符文、召唤师技能、加点与出装</span></div><span class="og-badge">OP.GG</span></div>
+        <div class="setup-grid setup-grid--duo">
+          <div class="duo-setup-col">
+            <div class="duo-setup-col-head"><b>我方组合</b><span>${esc(A2.name)}（射手）+ ${esc(AS.name)}（辅助）</span></div>
+            ${setupCard(A2, mA2, false, `我方射手 · ${A2.name}`)}
+            ${setupCard(AS, mAS, false, `我方辅助 · ${AS.name}`)}
+          </div>
+          <div class="duo-setup-col">
+            <div class="duo-setup-col-head is-foe"><b>对手组合</b><span>${esc(B2.name)}（射手）+ ${esc(BS.name)}（辅助）</span></div>
+            ${setupCard(B2, mB2, true, `对手射手 · ${B2.name}`)}
+            ${setupCard(BS, mBS, true, `对手辅助 · ${BS.name}`)}
+          </div>
+        </div>
+        <p class="setup-note">说明：符文、技能加点与装备为 OP.GG 当前版本对应位置使用率最高的主流方案；对手辅助的符文决定其先手距离与保护能力，需在加载阶段看清。</p>
+      </section>`;
+
+      /* 04 Counter 2v2 */
+      const directBetween = (m1, m2, id1, id2) => {
+        const find = (m, id, invert) => {
+          if (!m) return null;
+          const w = (m.weak || []).find(x => x.id === id);
+          if (w) return { win: invert ? 1 - w.win : w.win, games: w.games };
+          const s = (m.strong || []).find(x => x.id === id);
+          if (s) return { win: invert ? 1 - s.win : s.win, games: s.games };
+          return null;
+        };
+        return find(m1, id2, false) || find(m2, id1, true);
+      };
+      const dAdc = directBetween(mA2, mB2, A2.id, B2.id), dSup = directBetween(mAS, mBS, AS.id, BS.id);
+      const directRow2 = (label, a, b, d) => `<div class="og-direct ${d ? (d.win >= 0.5 ? 'is-good' : 'is-bad') : 'og-direct--none'}"><b>${label}</b><span>${d ? `OP.GG 统计：${esc(a.name)} 对 ${esc(b.name)} 历史对位胜率 <strong>${pctTxt(d.win)}</strong>（${d.games || '—'} 场样本）→ ${d.win >= 0.5 ? `${esc(a.name)} 占优` : `${esc(b.name)} 占优`}` : `OP.GG 当前样本未收录 ${esc(a.name)} 与 ${esc(b.name)} 的直接对位，参考下方克制链。`}</span></div>`;
+      const duoCounterCard = (title, sub, list, labelName, good, slot) => {
+        const items = (list || []).slice(0, 5);
+        const btnLabel = slot === 'sup' ? '换我辅助' : '换我射手';
+        return `<div class="og-counter-card og-counter-card--${good ? 'beat-foe' : 'avoid-me'}">
+          <div class="og-counter-head"><b>${title}</b><span>${sub}</span></div>
+          ${items.length ? items.map(x => {
+            const ch = E.champMap[x.id];
+            if (!ch) return '';
+            return `<div class="og-counter-item">
+              <img src="${iconUrl(ch.id)}" alt="${esc(ch.name)}" loading="lazy" onerror="this.style.display='none'">
+              <div class="og-counter-info"><b>${esc(ch.name)}</b><span>${esc(ch.title)}</span></div>
+              <span class="og-counter-rate ${good ? 'is-good' : 'is-bad'}"><small>${esc(labelName)} 胜率</small>${pctTxt(x.win)}</span>
+              ${slot ? `<button class="og-use" type="button" data-use-counter="${ch.id}" data-duo-slot="${slot}">${btnLabel}</button>` : ''}
+            </div>`;
+          }).join('') : '<p class="og-nodata">当前分路样本不足，暂无该方向的对位数据。</p>'}
+        </div>`;
+      };
+      const partnerCard2 = (title, sub, list, btn) => {
+        const items = (list || []).slice(0, 5);
+        return `<div class="og-counter-card og-counter-card--synergy">
+          <div class="og-counter-head"><b>${title}</b><span>${sub}</span></div>
+          ${items.length ? items.map(x => {
+            const ch = E.champMap[x.id];
+            if (!ch) return '';
+            return `<div class="og-counter-item">
+              <img src="${iconUrl(ch.id)}" alt="${esc(ch.name)}" loading="lazy" onerror="this.style.display='none'">
+              <div class="og-counter-info"><b>${esc(ch.name)}</b><span>${esc(ch.title)} · 样本 ${x.games || '—'} 场</span></div>
+              <span class="og-counter-rate is-good"><small>组合胜率</small>${pctTxt(x.win)}</span>
+              <button class="og-use" type="button" data-use-partner="${ch.id}">${btn}</button>
+            </div>`;
+          }).join('') : '<p class="og-nodata">OP.GG 当前样本不足，暂无热门组合数据。</p>'}
+        </div>`;
+      };
+      const synAdcPartners = (mA2 && mA2.synergy && mA2.synergy.with) || [];
+      const synSupPartners = (mAS && mAS.synergy && mAS.synergy.with) || [];
+      const duoCounterSection = `<section class="og-counters reveal">
+        <div class="sec-bar"><span class="step-tag">04</span><div><b>Counter 2v2 对位 · 克制链与换人建议</b><span>数据来自 OP.GG 同分路对位与双人组统计（${esc(metaLabel2)}）· 可点击按钮直接更换我方射手/辅助</span></div><span class="og-badge">OP.GG</span></div>
+        ${directRow2('射手对位', A2, B2, dAdc)}
+        ${directRow2('辅助对位', AS, BS, dSup)}
+        <div class="og-counter-grid">
+          ${duoCounterCard(`克制对手射手 ${esc(B2.name)} 的射手`, `${esc(B2.name)} 对位胜率越低越适合应对，点击即可换我射手`, mB2 && mB2.weak, B2.name, true, 'adc')}
+          ${duoCounterCard(`克制对手辅助 ${esc(BS.name)} 的辅助`, `${esc(BS.name)} 对位胜率越低越适合应对，点击即可换我辅助`, mBS && mBS.weak, BS.name, true, 'sup')}
+          ${duoCounterCard(`我方射手 ${esc(A2.name)} 需要避开的克星`, `遇到这些射手时 ${esc(A2.name)} 对位处于下风，需要辅助多保或换人`, mA2 && mA2.weak, A2.name, false, null)}
+          ${duoCounterCard(`我方辅助 ${esc(AS.name)} 需要避开的克星`, `遇到这些辅助时 ${esc(AS.name)} 对位处于下风，注意站位与技能交换`, mAS && mAS.weak, AS.name, false, null)}
+          ${partnerCard2(`与 ${esc(A2.name)} 最搭的辅助`, `OP.GG 双人组胜率最高的辅助搭档，点击「换我辅助」直接替换`, synAdcPartners, '换我辅助')}
+          ${partnerCard2(`与 ${esc(AS.name)} 最搭的射手`, `OP.GG 双人组胜率最高的射手搭档，点击「换我射手」直接替换`, synSupPartners, '换我射手')}
+        </div>
+      </section>`;
+
+      /* 深度折叠（2v2） */
+      const duoFoldLevels = duoLevels.map(row => `
+        <article class="lvl-item lvl-item--${row.winner}">
+          <div class="lvl-head"><span class="lvl-badge">${row.short}</span><span class="lvl-who">${row.winner === 'me' ? '我方组合占优' : (row.winner === 'foe' ? '对手组合占优' : '双方接近')}</span></div>
+          <div class="lvl-bars">
+            <div class="lvl-bar lvl-bar--me"><span class="lvl-name">我方 ${esc(A2.name)}+${esc(AS.name)}</span><div class="lvl-track"><i data-w="${row.aPow}"></i></div><b>${row.aPow}</b></div>
+            <div class="lvl-bar lvl-bar--foe"><span class="lvl-name">对手 ${esc(B2.name)}+${esc(BS.name)}</span><div class="lvl-track"><i data-w="${row.bPow}"></i></div><b>${row.bPow}</b></div>
+          </div>
+          <p class="lvl-advice">${esc(row.advice)}</p>
+        </article>`).join('');
+      const subTextbook2 = (rr, heroA, heroB) => `
+        <div class="tb-grid">${rr.textbook.map(t => `<article class="tb-card"><div class="tb-icon">${t.icon || '◈'}</div><div><div class="tb-title">${esc(t.t)}</div><div class="tb-text">${esc(t.d)}</div></div></article>`).join('')}</div>
+        <div class="panel" style="margin-top:12px"><div class="panel-title">⚠ 对线期必须警惕的 ${esc(heroB.name)}（${esc(heroA.name)} 视角）</div><ul class="tips-list">${rr.watch.map(w => `<li class="tip-item">${esc(w)}</li>`).join('')}</ul></div>`;
+      const simpleHero2 = (c, tag, isFoe) => `
+        <div class="profile${isFoe ? ' profile--foe' : ''}">
+          <div class="profile-head"><img class="profile-art" src="${loadingUrl(c.id)}" alt="${esc(c.name)}" loading="lazy" ${fallbackAttr(c.id)}>
+            <div><div class="profile-name">${esc(c.name)} <small>${esc(tag)}</small></div><div class="profile-sub">${esc(c.title)}</div>
+            <div class="profile-pills"><span class="pill">${K.classes[c.cls].name}</span>${c.lanes.map(l => `<span class="pill pill--muted">${K.lanes[l]}</span>`).join('')}<span class="pill pill--muted">${DMG_TEXT[c.dmg] || ''}伤害</span></div></div></div>
+          <div class="profile-rows">
+            <div class="prow"><span class="prow-label">质变点</span><span class="prow-val">${(c.sp || []).map(s => `<span class="chip${isFoe ? ' chip--foe' : ''}">L${s.lv} ${esc(s.t)}</span>`).join('')}</span></div>
+            <div class="prow"><span class="prow-label">装备质变</span><span class="prow-val">${esc(c.item.n)}：${esc(c.item.d)}</span></div>
+            <div class="prow"><span class="prow-label">召唤师技能</span><span class="prow-val">${esc(c.sum || '')}</span></div>
+            <div class="prow"><span class="prow-label">核心连招</span><span class="prow-val">${esc(c.combo)}</span></div>
+          </div>
+        </div>`;
+      const duoFolds = [
+        fold('01', '2v2 综合判定与逐级对比', 'L1 / L2 / L3 / L6 / L11 / L16 我方组合 vs 对手组合 · 射手与辅助两条线单独解读', `<div class="duo-sub-summary"><p><b>射手对位（${esc(A2.name)} vs ${esc(B2.name)}）：</b>${esc(rAdc.summary)}</p><p><b>辅助对位（${esc(AS.name)} vs ${esc(BS.name)}）：</b>${esc(rSup.summary)}</p></div><div class="lvl-list">${duoFoldLevels}</div>`),
+        fold('02', '双人路组合类型与整体打法', '组合定位 · 组合克制 · 8 条 2v2 必备技巧', `<div class="duo-rule"><b>我方组合：</b>${esc(compA.label)} —— ${esc(compA.adcNote)} ${esc(compA.vsTxt)}</div><div class="duo-rule"><b>对手组合：</b>${esc(compB.label)} —— ${esc(compB.adcNote)} ${esc(compB.vsTxt)}</div><div class="panel" style="margin-top:12px"><div class="panel-title">下路 2v2 整体打法 · 8 条要点</div><ul class="tips-list">${duoTips.map(x => `<li class="tip-item">${esc(x)}</li>`).join('')}</ul></div>`),
+        fold('03', `我方射手 · ${esc(A2.name)} 对线教科书`, `对位 ${esc(B2.name)} 的换血、兵线与警惕项`, subTextbook2(rAdc, A2, B2)),
+        fold('04', `我方辅助 · ${esc(AS.name)} 对线教科书`, `对位 ${esc(BS.name)} 的开团、保护与游走细节`, subTextbook2(rSup, AS, BS)),
+        fold('05', '四英雄档案与装备质变', '射手与辅助的质变等级、装备质变、召唤师技能、核心连招', `<div class="profiles">${simpleHero2(A2, '我方射手', false)}${simpleHero2(AS, '我方辅助', false)}${simpleHero2(B2, '对手射手', true)}${simpleHero2(BS, '对手辅助', true)}</div>`)
+      ].join('');
+
+      duoHtml = `
+        <div class="report-head reveal">
+          <div>
+            <div class="eyebrow"><i></i>双人路 2v2 对位报告<i></i></div>
+            <h2 class="report-title">${esc(A2.name)} + ${esc(AS.name)}<i>VS</i>${esc(B2.name)} + ${esc(BS.name)}</h2>
+            <div class="report-meta">
+              <span class="pill pill--gold">${esc(r.laneName)} · 双人路 2v2</span>
+              <span class="pill pill--muted">我方：${esc(roleZh(A2))} ${esc(A2.name)} + ${esc(roleZh(AS))} ${esc(AS.name)}</span>
+              <span class="pill pill--muted">对手：${esc(roleZh(B2))} ${esc(B2.name)} + ${esc(roleZh(BS))} ${esc(BS.name)}</span>
+              <span class="pill pill--muted">S16 · ${VERSION}</span>
+              ${E.patchList().patch ? `<span class="pill pill--gold">版本 ${esc(E.patchList().patch)}</span>` : ''}
+              ${META ? `<span class="pill pill--muted">OP.GG 数据 ${esc(META.patch)}</span>` : ''}
+            </div>
+            ${laneSwitch}
+          </div>
+          <div class="report-tools">
+            <button class="btn" type="button" data-act="copy">复制链接</button>
+            <button class="btn" type="button" data-act="swap">交换先后手</button>
+            <button class="btn" type="button" data-act="random">随机一组</button>
+          </div>
+        </div>
+        ${duoQuickHtml}
+        ${duoOgSection}
+        ${duoSetupSection}
+        ${duoCounterSection}
+        <div class="fold-bar reveal">
+          <div><b>深度教科书 · 2v2</b><span>逐级对比 · 组合打法 · 射手/辅助对线教科书 · 四英雄档案</span></div>
+          <button type="button" class="btn" data-fold-all="1">展开全部深度内容</button>
+        </div>
+        <div class="folds">${duoFolds}</div>
+        <p class="report-note reveal"><b>说明：</b>双人路报告综合了射手对位、辅助对位与组合克制关系推演 2v2 结论，并接入 OP.GG（${META ? esc(META.region) + ' · ' + esc(META.tier) + ' · 版本 ' + esc(META.patch) : '暂未接入'}）的同位置数据、双人组搭配胜率与克制统计；胜率为统计参考，具体以当前版本（英雄数据 ${VERSION}${E.patchList().patch ? ' · 版本 ' + esc(E.patchList().patch) : ''}）和实战为准。</p>`;
+    }
+
+    reportBody.innerHTML = isDuoLane(r.lane) && duoHtml ? duoHtml : `
       <div class="report-head reveal">
         <div>
           <div class="eyebrow"><i></i>对位报告<i></i></div>
@@ -1039,6 +1498,7 @@
   function swapSides() {
     if (!state.me && !state.foe) return;
     const t = state.me; state.me = state.foe; state.foe = t;
+    const ts = state.meSup; state.meSup = state.foeSup; state.foeSup = ts;
     renderStage(); updateUrl();
     if (state.me && state.foe) runAnalysis({ scroll: false });
     toast('已交换先后手');
@@ -1053,11 +1513,21 @@
     const lane = lanes[Math.floor(Math.random() * lanes.length)];
     const pool = shuffle(E.champions.filter(c => c.lanes.includes(lane)));
     if (pool.length < 2) return;
-    state.me = pool[0]; state.foe = pool[1]; state.laneOverride = null;
+    state.me = pool[0]; state.foe = pool[1]; state.laneOverride = lane;
+    state.meSup = null; state.foeSup = null;
+    if (isDuoLane(lane)) {
+      const adcPool = shuffle(E.champions.filter(c => c.lanes.includes('bot') && roleZh(c) === '射手'));
+      const supPool = shuffle(E.champions.filter(c => c.lanes.includes('support') && roleZh(c) === '辅助'));
+      const used = new Set([state.me.id, state.foe.id]);
+      const a = adcPool.find(c => !used.has(c.id));
+      if (a) { used.add(a.id); state.meSup = a; }
+      const s = supPool.find(c => !used.has(c.id));
+      if (s) { used.add(s.id); state.foeSup = s; }
+    }
     pushRecent(state.me.id); pushRecent(state.foe.id);
     renderStage(); updateUrl();
     runAnalysis({ scroll: true });
-    toast(`随机对位：${state.me.name} vs ${state.foe.name}（${K.lanes[lane]}）`);
+    toast(`随机对位：${state.me.name} vs ${state.foe.name}（${K.lanes[lane]}${isDuoLane(lane) ? ' · 2v2 双人组' : ''}）`);
   }
   function copyLink() {
     const url = location.href;
@@ -1089,11 +1559,27 @@
   $('#btn-swap').addEventListener('click', swapSides);
   $('#btn-random').addEventListener('click', randomMatchup);
 
+  $('#duo-bar').addEventListener('click', e => {
+    const b = e.target.closest('[data-partner]');
+    if (!b) return;
+    openPicker(b.dataset.partner);
+  });
+
   $('#lane-opts').addEventListener('click', e => {
     const b = e.target.closest('[data-lane]');
     if (!b) return;
     state.laneOverride = b.dataset.lane;
     renderStage(); updateUrl();
+    if (isDuoLane(state.laneOverride) && (state.me || state.foe)) {
+      const order = ['me', 'meSup', 'foe', 'foeSup'];
+      const next = order.find(s => !state[s]);
+      if (next) {
+        toast(`双人路 2v2：已选${laneChipLabel(state.laneOverride)}，请继续选择${pickerSideLabel(next)}`);
+        openPicker(next);
+        if (state.me && state.foe) runAnalysis({ scroll: false });
+        return;
+      }
+    }
     if (state.me && state.foe) runAnalysis({ scroll: false });
     else toast(`已选对位分路：${laneChipLabel(state.laneOverride)}`);
   });
@@ -1105,12 +1591,28 @@
       if (state.me && state.foe) runAnalysis({ scroll: false });
       return;
     }
-    const uc = e.target.closest('[data-use-counter]');
-    if (uc) {
-      const ch = E.champMap[uc.dataset.useCounter];
+    const op = e.target.closest('[data-open-partner]');
+    if (op) { openPicker(op.dataset.openPartner); return; }
+    const useBtn = e.target.closest('[data-use-counter],[data-use-partner]');
+    if (useBtn) {
+      const isPartnerBtn = useBtn.dataset.usePartner !== undefined;
+      const ch = E.champMap[isPartnerBtn ? useBtn.dataset.usePartner : useBtn.dataset.useCounter];
       if (!ch || !state.me || !state.foe) return;
       const cur = analyzeNow();
       if (cur) state.laneOverride = cur.lane;
+      const duoSlot = useBtn.dataset.duoSlot;
+      if (cur && isDuoLane(cur.lane) && (duoSlot || isPartnerBtn)) {
+        const used = ['me', 'foe', 'meSup', 'foeSup'].filter(s => state[s]).map(s => state[s].id);
+        if (used.includes(ch.id)) { toast('该英雄已在当前双方阵容中'); return; }
+        const my = assignPair(state.me, state.meSup, 'me', 'meSup');
+        const slot = isPartnerBtn ? my.supSlot : (duoSlot === 'sup' ? my.supSlot : my.adcSlot);
+        state[slot] = ch;
+        pushRecent(ch.id);
+        renderStage(); updateUrl();
+        runAnalysis({ scroll: false });
+        toast(`已将${isPartnerBtn || duoSlot === 'sup' ? '辅助' : '射手'}更换为 ${ch.name}`);
+        return;
+      }
       if (ch.id === state.foe.id) { toast('该英雄已是对线对手'); return; }
       state.me = ch;
       pushRecent(ch.id);
@@ -1141,8 +1643,9 @@
     if (info) { e.stopPropagation(); openDetail(info.dataset.info); return; }
     if (e.target.closest('[data-plane]')) {
       const v = e.target.closest('[data-plane]').dataset.plane;
+      const isPartnerPicker = pickerState.side === 'meSup' || pickerState.side === 'foeSup';
       pickerState.lane = v;
-      if (v !== 'all') { state.laneOverride = v; renderStage(); updateUrl(); }
+      if (v !== 'all' && !isPartnerPicker) { state.laneOverride = v; renderStage(); updateUrl(); }
       renderPicker();
       return;
     }
@@ -1274,11 +1777,14 @@
 
     const params = new URLSearchParams(location.search);
     const meId = params.get('me'), vsId = params.get('vs');
+    const msId = params.get('ms'), fsId = params.get('fs');
     const lnParam = params.get('lane');
     if (lnParam && LANE_ORDER.includes(lnParam)) state.laneOverride = lnParam;
     if (meId && vsId && E.champMap[meId] && E.champMap[vsId] && meId !== vsId) {
       state.me = E.champMap[meId];
       state.foe = E.champMap[vsId];
+      if (msId && E.champMap[msId] && ![meId, vsId, fsId].includes(msId)) state.meSup = E.champMap[msId];
+      if (fsId && E.champMap[fsId] && ![meId, vsId, msId].includes(fsId)) state.foeSup = E.champMap[fsId];
     }
     renderStage();
     renderPatch();

@@ -322,6 +322,45 @@ def parse_build_page(html, pos_key):
     return out
 
 
+def parse_synergy(html, partner_pos_word):
+    soup = BeautifulSoup(html, 'lxml')
+    for tb in soup.find_all('table'):
+        cap = tb.find('caption').get_text(' ', strip=True) if tb.find('caption') else ''
+        if cap.startswith('Synergies') and partner_pos_word in cap:
+            out = []
+            for tr in tb.find_all('tr'):
+                im = tr.find('img', src=re.compile(r'/champion/'))
+                if not im:
+                    continue
+                cm = re.search(r'/champion/([A-Za-z0-9]+)\.png', im.get('src', ''))
+                txt = tr.get_text(' | ', strip=True)
+                ps = re.findall(r'([\d.]+)%', txt)
+                gm = re.search(r'%\s*\|?\s*([\d,]+)', txt)
+                if cm and len(ps) >= 2:
+                    out.append({'id': cm.group(1), 'share': round(float(ps[0]) / 100, 4),
+                                'games': int(gm.group(1).replace(',', '')) if gm else None,
+                                'win': round(float(ps[1]) / 100, 4)})
+            return out
+    return []
+
+
+def fetch_synergy(cid, pos_key, slug):
+    if pos_key == 'adc':
+        url = f'https://op.gg/lol/champions/{slug}/synergies/adc?region={REGION}&tier={TIER}'
+        cache_name = f'synergy_{slug}_adc.html'
+        partner_word, role = 'Support', 'support'
+    else:
+        url = f'https://op.gg/lol/champions/{slug}/synergies/support?region={REGION}&tier={TIER}'
+        cache_name = f'synergy_{slug}_support.html'
+        partner_word, role = 'Bottom', 'adc'
+    try:
+        html = http_get(url, cache_name)
+        lst = parse_synergy(html, partner_word)
+        return cid, pos_key, ({'role': role, 'with': lst[:10]} if lst else None), None
+    except Exception as e:
+        return cid, pos_key, None, str(e)
+
+
 def fetch_one(row):
     url = f'https://op.gg/lol/champions/{row["slug"]}/build/{row["opgg_pos"]}?region={REGION}&tier={TIER}'
     cache_name = f'build_{row["slug"]}_{row["opgg_pos"]}.html'
@@ -372,6 +411,26 @@ def main():
                 print(f'  progress {done}/{len(all_rows)} fails={len(fails)}', flush=True)
     if fails:
         print('[fails]', len(fails), fails[:6])
+    # 下路双人组协同数据（OP.GG Synergy）：ADC 页取最佳辅助搭档，辅助页取最佳 ADC 搭档
+    slug_map = {(r['id'], r['our_pos']): r['slug'] for r in all_rows}
+    syn_jobs = []
+    for cid, pos_map in result.items():
+        for pos_key in ('adc', 'support'):
+            if pos_key in pos_map and (cid, pos_key) in slug_map:
+                syn_jobs.append((cid, pos_key, slug_map[(cid, pos_key)]))
+    print(f'[synergy] {len(syn_jobs)} pages')
+    syn_done = 0
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        futs = [ex.submit(fetch_synergy, *j) for j in syn_jobs]
+        for fut in as_completed(futs):
+            cid, pos_key, syn, err = fut.result()
+            syn_done += 1
+            if err:
+                print('[synergy fail]', cid, pos_key, err)
+            elif syn:
+                result[cid][pos_key]['synergy'] = syn
+            if syn_done % 20 == 0 or syn_done == len(syn_jobs):
+                print(f'  synergy {syn_done}/{len(syn_jobs)}', flush=True)
     payload = {
         'source': 'OP.GG', 'region': '全球', 'tier': '翡翠及以上', 'patch': PATCH, 'version': DD,
         'fetchedAt': time.strftime('%Y-%m-%d %H:%M'),
