@@ -160,8 +160,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
   const state = { me: null, foe: null, meSup: null, foeSup: null, laneOverride: null, playstyle: 'safe', showcase: { me: null, foe: null } };
-  const pickerState = { side: 'me', lane: 'all', cls: 'all', query: '' };
-  const codexState = { lane: 'all', cls: 'all', query: '', sort: 'key' };
+  const pickerState = { side: 'me', lane: 'all', cls: 'all', query: '', limit: 36 };
   let detailState = { id: null, ctx: null };
   let pickerOpen = false, detailOpen = false;
   let toastTimer = null;
@@ -525,22 +524,31 @@
     const q = pickerState.query.trim();
     const list = filterList(null, pickerState).filter(c => !sameTeamBlocked.includes(c.id));
     let html = '';
+    const renderCards = arr => arr.map(c => cardHtml(c, { picker: true, mirror: c.id === oppMainId })).join('');
     if (!q && pickerState.lane === 'all' && pickerState.cls === 'all') {
       const favs = getFavs().map(id => E.champMap[id]).filter(Boolean).filter(c => !sameTeamBlocked.includes(c.id));
       if (favs.length) {
-        html += `<div class="picker-section-label">★ 我的本命英雄池 · ${favs.length}</div>` + favs.map(c => cardHtml(c, { picker: true, mirror: c.id === oppMainId })).join('');
+        html += `<div class="picker-section-label">★ 我的本命英雄池 · ${favs.length}</div>` + renderCards(favs);
       }
       const recent = getRecent().map(id => E.champMap[id]).filter(Boolean).filter(c => !sameTeamBlocked.includes(c.id));
       if (recent.length) {
-        html += `<div class="picker-section-label">最近使用 <button type="button" class="picker-clear-recent" data-clear-recent="1">清空记录</button></div>` + recent.map(c => cardHtml(c, { picker: true, mirror: c.id === oppMainId })).join('');
+        html += `<div class="picker-section-label">最近使用 <button type="button" class="picker-clear-recent" data-clear-recent="1">清空记录</button></div>` + renderCards(recent);
       }
-      html += `<div class="picker-section-label">全部英雄 · ${list.length}</div>` + list.map(c => cardHtml(c, { picker: true, mirror: c.id === oppMainId })).join('');
+      const slice = list.slice(0, pickerState.limit);
+      html += `<div class="picker-section-label">全部英雄 · ${list.length}</div>` + renderCards(slice);
+      if (slice.length < list.length) {
+        html += `<div class="picker-more-wrap"><button type="button" class="btn" data-picker-more="1">显示更多英雄（已显示 ${slice.length} / ${list.length}，或直接顶部搜索）</button></div>`;
+      }
     } else {
-      html += list.length ? list.map(c => cardHtml(c, { picker: true, mirror: c.id === oppMainId })).join('') : `<div class="picker-empty">没有找到匹配「${esc(q)}」的英雄，换个外号、称号或英文名试试。</div>`;
+      const slice = list.slice(0, q ? list.length : pickerState.limit);
+      html += slice.length ? renderCards(slice) : `<div class="picker-empty">没有找到匹配「${esc(q)}」的英雄，换个外号、称号或英文名试试。</div>`;
+      if (!q && slice.length < list.length) {
+        html += `<div class="picker-more-wrap"><button type="button" class="btn" data-picker-more="1">显示更多英雄（已显示 ${slice.length} / ${list.length}）</button></div>`;
+      }
     }
     $('#picker-grid').innerHTML = html;
     const panel = picker.querySelector('.modal-panel');
-    if (panel) panel.scrollTop = 0;
+    if (panel && pickerState.limit === 36) panel.scrollTop = 0;
     const cnt = $('#picker-count');
     cnt.textContent = `共 ${list.length} 位英雄${pickerState.lane !== 'all' ? ' · ' + K.lanes[pickerState.lane] : ''}${pickerState.cls !== 'all' ? ' · ' + K.classes[pickerState.cls].name : ''}${q ? ' · 搜索“' + q + '”' : ''} · 支持同英雄镜像对局`;
     $('#picker-clear').hidden = !q;
@@ -552,7 +560,7 @@
     const main = side === 'meSup' ? state.me : (side === 'foeSup' ? state.foe : null);
     // 主英雄：按已选分路筛选；搭档：自动按相对位置筛选（射手配辅助、辅助配射手）
     pickerState.lane = isPartner ? partnerLaneFor(main) : (state.laneOverride || 'all');
-    pickerState.cls = 'all'; pickerState.query = '';
+    pickerState.cls = 'all'; pickerState.query = ''; pickerState.limit = 36;
     const isFoeSide = side === 'foe' || side === 'foeSup';
     const sideEl = $('#picker-side');
     sideEl.textContent = pickerSideLabel(side) + ' · 正在选择';
@@ -1768,17 +1776,26 @@
       <div class="patch-foot">版本更新公告由脚本每日自动从官方更新说明抓取、翻译并整理生成，随游戏版本同步更新。</div>`;
   }
 
-  /* ---------------- 英雄大全（浏览区） ---------------- */
-  function renderCodex() {
-    $('#codex-lanes').innerHTML = laneTabsHtml(codexState, 'clane');
-    $('#codex-classes').innerHTML = classChipsHtml(codexState, 'ccls');
-    $$('#codex-sort button').forEach(b => b.classList.toggle('active', b.dataset.sort === codexState.sort));
-    const list = filterList(null, codexState);
-    $('#codex-grid').innerHTML = list.length
-      ? list.map(c => cardHtml(c, { attr: 'data-open-detail' })).join('')
-      : `<div class="codex-empty">没有找到匹配「${esc(codexState.query)}」的英雄，换个关键词或筛选条件试试。</div>`;
-    $('#codex-count').textContent = `显示 ${list.length} / ${E.champions.length} 位英雄${codexState.lane !== 'all' ? ' · ' + K.lanes[codexState.lane] : ''}${codexState.cls !== 'all' ? ' · ' + K.classes[codexState.cls].name : ''}${codexState.query.trim() ? ' · 搜索“' + codexState.query.trim() + '”' : ''} · ${SORT_LABEL[codexState.sort]}`;
-    $('#codex-clear').hidden = !codexState.query;
+  /* ---------------- 版本更新公告（懒渲染，首屏零开销） ---------------- */
+  let patchRendered = false;
+  function ensurePatchRendered() {
+    if (patchRendered) return;
+    patchRendered = true;
+    renderPatch();
+  }
+  function initLazyPatch() {
+    const sec = $('#patch');
+    if (!sec) return;
+    if (!('IntersectionObserver' in window)) { ensurePatchRendered(); return; }
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(en => en.isIntersecting)) {
+        ensurePatchRendered();
+        io.disconnect();
+      }
+    }, { rootMargin: '300px 0px' });
+    io.observe(sec);
+    const navLink = $('a[href="#patch"]');
+    if (navLink) navLink.addEventListener('click', ensurePatchRendered);
   }
 
   /* ---------------- 动作 ---------------- */
@@ -2006,7 +2023,12 @@
       const added = toggleFav(favBtn.dataset.fav);
       toast(added ? '已收藏到「我的本命英雄池」' : '已从本命英雄池移除');
       renderPicker();
-      renderCodex();
+      return;
+    }
+    if (e.target.closest('[data-picker-more]')) {
+      e.stopPropagation();
+      pickerState.limit += 60;
+      renderPicker();
       return;
     }
     if (e.target.closest('[data-clear-recent]')) {
@@ -2020,10 +2042,11 @@
     if (info) { e.stopPropagation(); openDetail(info.dataset.info); return; }
     if (e.target.closest('[data-plane]')) {
       pickerState.lane = e.target.closest('[data-plane]').dataset.plane;
+      pickerState.limit = 36;
       renderPicker();
       return;
     }
-    if (e.target.closest('[data-pcls]')) { pickerState.cls = e.target.closest('[data-pcls]').dataset.pcls; renderPicker(); return; }
+    if (e.target.closest('[data-pcls]')) { pickerState.cls = e.target.closest('[data-pcls]').dataset.pcls; pickerState.limit = 36; renderPicker(); return; }
     const card = e.target.closest('[data-id]');
     if (card) pickChampion(card.dataset.id);
   });
@@ -2052,47 +2075,12 @@
       const added = toggleFav(dfav.dataset.detailFav);
       toast(added ? '已收藏到「我的本命英雄池」' : '已从本命英雄池移除');
       renderDetail(dfav.dataset.detailFav);
-      renderCodex();
       if (pickerOpen) renderPicker();
       return;
     }
     const setBtn = e.target.closest('[data-set-side]');
     if (setBtn) { applyPick(setBtn.dataset.setSide, detailState.id); }
   });
-
-  /* 英雄大全浏览区 */
-  const codexGrid = $('#codex-grid');
-  codexGrid.addEventListener('click', e => {
-    const favBtn = e.target.closest('[data-fav]');
-    if (favBtn) {
-      e.stopPropagation();
-      const added = toggleFav(favBtn.dataset.fav);
-      toast(added ? '已收藏到「我的本命英雄池」' : '已从本命英雄池移除');
-      renderCodex();
-      return;
-    }
-    const card = e.target.closest('[data-open-detail]');
-    if (card) openDetail(card.dataset.openDetail);
-  });
-  codexGrid.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const card = e.target.closest('[data-open-detail]');
-    if (card) { e.preventDefault(); openDetail(card.dataset.openDetail); }
-  });
-  $('#codex-lanes').addEventListener('click', e => {
-    const b = e.target.closest('[data-clane]'); if (!b) return;
-    codexState.lane = b.dataset.clane; renderCodex();
-  });
-  $('#codex-classes').addEventListener('click', e => {
-    const b = e.target.closest('[data-ccls]'); if (!b) return;
-    codexState.cls = b.dataset.ccls; renderCodex();
-  });
-  $('#codex-sort').addEventListener('click', e => {
-    const b = e.target.closest('[data-sort]'); if (!b) return;
-    codexState.sort = b.dataset.sort; renderCodex();
-  });
-  $('#codex-search').addEventListener('input', e => { codexState.query = e.target.value; renderCodex(); });
-  $('#codex-clear').addEventListener('click', () => { $('#codex-search').value = ''; codexState.query = ''; renderCodex(); $('#codex-search').focus(); });
 
   /* 版本速报 → 详情 */
   $('#patch-body').addEventListener('click', e => {
@@ -2112,56 +2100,11 @@
     }
   });
 
-  /* ---------------- 背景余烬粒子 ---------------- */
-  function initEmbers() {
-    const c = document.getElementById('embers');
-    if (!c) return;
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const ctx = c.getContext('2d');
-    let w = 0, h = 0, parts = [], dpr = Math.min(window.devicePixelRatio || 1, 2);
-    function resize() { w = window.innerWidth; h = window.innerHeight; c.width = Math.floor(w * dpr); c.height = Math.floor(h * dpr); c.style.width = w + 'px'; c.style.height = h + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
-    function make() {
-      parts = [];
-      const count = Math.max(20, Math.min(46, Math.round(w / 30)));
-      for (let i = 0; i < count; i++) parts.push({ x: Math.random() * w, y: Math.random() * h, r: 0.6 + Math.random() * 1.7, vx: (Math.random() - 0.5) * 0.16, vy: -(0.1 + Math.random() * 0.34), a: 0.1 + Math.random() * 0.34, ph: Math.random() * Math.PI * 2, teal: Math.random() < 0.24 });
-    }
-    function tick() {
-      ctx.clearRect(0, 0, w, h);
-      for (const p of parts) {
-        p.x += p.vx + Math.sin(p.ph) * 0.1; p.y += p.vy; p.ph += 0.012;
-        if (p.y < -12) { p.y = h + 10; p.x = Math.random() * w; }
-        if (p.x < -12) p.x = w + 10; if (p.x > w + 12) p.x = -10;
-        ctx.beginPath();
-        ctx.fillStyle = p.teal ? `rgba(10,200,185,${p.a * (0.6 + 0.4 * Math.sin(p.ph * 1.4))})` : `rgba(214,182,116,${p.a * (0.6 + 0.4 * Math.sin(p.ph * 1.4))})`;
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-      }
-      requestAnimationFrame(tick);
-    }
-    resize(); make(); tick();
-    let rt;
-    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { resize(); make(); }, 180); clearTimeout(artFocusTimer); artFocusTimer = setTimeout(refocusStage, 100); });
-  }
-
-  /* ---------------- 运行时检查新版本（仅提示，数据由脚本更新） ---------------- */
-  function checkLiveVersion() {
-    if (!window.fetch) return;
-    fetch('https://ddragon.leagueoflegends.com/api/versions.json', { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : null)
-      .then(v => {
-        if (v && v[0] && v[0] !== VERSION) {
-          const chip = $('#ver-chip');
-          chip.title = `Data Dragon 已更新到 ${v[0]}，本站版本速报将在下次自动更新后同步`;
-          chip.innerHTML = `S16 · ${esc(VERSION)} <span style="color:var(--green)">→ ${esc(v[0])}</span>`;
-        }
-      }).catch(() => { /* 忽略离线/跨域错误 */ });
-  }
-
-  /* ---------------- 初始化 ---------------- */
+  /* ---------------- 初始化（轻量化极速首屏） ---------------- */
   function init() {
     const verDisplay = (META && META.patch) ? `${META.patch}（${VERSION}）` : VERSION;
     $('#ver-text').textContent = verDisplay;
     $('#foot-ver').textContent = VERSION;
-    $('#codex-total').textContent = E.champions.length;
 
     const pair = FEATURED[Math.floor(Math.random() * FEATURED.length)];
     state.showcase.me = E.champMap[pair[0]];
@@ -2177,13 +2120,11 @@
     if (msId && E.champMap[msId] && (!state.me || msId !== state.me.id)) state.meSup = E.champMap[msId];
     if (fsId && E.champMap[fsId] && (!state.foe || fsId !== state.foe.id)) state.foeSup = E.champMap[fsId];
     renderStage();
-    renderPatch();
+    initLazyPatch();
     initReveal();
-    renderCodex();
     if (state.me && state.foe) runAnalysis({ scroll: false });
-    initEmbers();
     onScroll();
-    checkLiveVersion();
+    window.addEventListener('resize', () => { clearTimeout(artFocusTimer); artFocusTimer = setTimeout(refocusStage, 120); });
   }
   init();
 })();
