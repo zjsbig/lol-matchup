@@ -9,8 +9,8 @@
   const FOCAL = window.LOL_FOCAL || {};
   const SPLASH_W = 1215, SPLASH_H = 717;
   let artFocusTimer = null;
-  // 根据每个英雄原画的人物焦点（LOL_FOCAL）和当前舞台尺寸，使用 1.18x 安全焦距缩放，
-  // 确保横纵双轴均有足够平移余量，让左右双方英雄的人脸/主体严格居中对称且避开顶部标题区
+  // 根据原画人物焦点（LOL_FOCAL）计算对称取景位置：
+  // 两位英雄分别落在左半屏 40% 与右半屏 60%（对称框住中央指挥台，不与中间 VS/大标题抢位）
   function applyArtFocus(side, id) {
     const art = $(side === 'me' ? '#art-me' : '#art-foe');
     if (!art || !id) return;
@@ -18,15 +18,11 @@
     const box = art.getBoundingClientRect();
     if (!box.width || !box.height) return;
     const coverScale = Math.max(box.width / SPLASH_W, box.height / SPLASH_H);
-    // 1.18x 额外焦距余量：解决原 cover 模式下垂直余量 oy=0 导致人脸死贴顶部的根因
-    const scale = coverScale * 1.18;
+    const scale = coverScale * 1.06;
     const bgW = SPLASH_W * scale;
     const bgH = SPLASH_H * scale;
-    // 左右严格镜像对称：各自落在半屏中央偏内黄金分割点（避开外侧选人卡片与中轴 VS 环）
-    const tx = side === 'me' ? 0.52 : 0.48;
-    // 未选人时下移至 0.44 完美避开大标题；双人就位隐藏大标题后抬升至 0.37 气场全开
-    const isDuel = !!(state.me && state.foe);
-    const ty = isDuel ? 0.37 : 0.44;
+    const tx = side === 'me' ? 0.42 : 0.58;
+    const ty = 0.34;
     const clampVal = (v, min, max) => Math.max(min, Math.min(max, v));
     const posX = clampVal(tx * box.width - f[0] * bgW, box.width - bgW, 0);
     const posY = clampVal(ty * box.height - f[1] * bgH, box.height - bgH, 0);
@@ -362,6 +358,9 @@
         </button>`;
       void lvNow;
     });
+
+    const presetsEl = $('#quick-presets');
+    if (presetsEl) presetsEl.hidden = !!(state.me && state.foe);
 
     const statusBox = $('#stage-status');
     const statusText = $('#status-text');
@@ -1858,6 +1857,22 @@
   });
   $('#btn-swap').addEventListener('click', swapSides);
   $('#btn-random').addEventListener('click', randomMatchup);
+  const presetsBox = $('#quick-presets');
+  if (presetsBox) {
+    presetsBox.addEventListener('click', e => {
+      const b = e.target.closest('[data-preset]');
+      if (!b) return;
+      const [ln, meId, vsId] = b.dataset.preset.split(':');
+      if (!E.champMap[meId] || !E.champMap[vsId]) return;
+      state.laneOverride = ln;
+      state.me = E.champMap[meId];
+      state.foe = E.champMap[vsId];
+      state.meSup = null; state.foeSup = null;
+      pushRecent(meId); pushRecent(vsId);
+      renderStage(); updateUrl();
+      runAnalysis({ scroll: true });
+    });
+  }
 
   $('#duo-bar').addEventListener('click', e => {
     const b = e.target.closest('[data-partner]');

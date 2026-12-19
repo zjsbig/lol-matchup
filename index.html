@@ -10,7 +10,7 @@
   <meta property="og:description" content="1 级谁强、2 级谁强、3 级谁强、6 级谁强、出完哪件装备开始强——一页写明白。">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
-  <link rel="stylesheet" href="assets/css/style.css?v=11">
+  <link rel="stylesheet" href="assets/css/style.css?v=12">
 </head>
 <body>
   <canvas id="embers" aria-hidden="true"></canvas>
@@ -50,78 +50,97 @@
   </header>
 
   <main>
-    <!-- ===================== 满屏对位舞台 ===================== -->
+    <!-- ===================== 满屏对位舞台（国际大站式居中对称指挥台） ===================== -->
     <section class="stage" id="lab" aria-label="选择对位英雄">
       <div class="stage-art stage-art--me" id="art-me" aria-hidden="true"></div>
       <div class="stage-art stage-art--foe" id="art-foe" aria-hidden="true"></div>
       <div class="stage-vignette" aria-hidden="true"></div>
       <div class="stage-grain" aria-hidden="true"></div>
 
-      <div class="stage-center">
+      <div class="stage-shell">
         <div class="stage-head">
           <div class="eyebrow"><i></i>英雄联盟对线教科书<i></i></div>
           <h1>选两个英雄，<span class="gold-text">看懂每一级的强弱</span></h1>
-          <p>1 级谁强 · 2 级谁强 · 3 级谁强 · 6 级谁强 · 出完哪件装备质变 · 怎么打 · 注意什么</p>
+          <p>1 级谁强 · 2 级谁强 · 3 级谁强 · 6 级谁强 · 能不能拼 · 针对微调 · 怎么打</p>
         </div>
 
-        <div class="vs-ring" aria-hidden="true"><span>VS</span></div>
+        <!-- 中央绝对对称对峙槽：我方英雄 — VS — 对线英雄 -->
+        <div class="duel-dock">
+          <!-- 左侧：我的英雄 -->
+          <article class="duel-slot duel-slot--me" id="slot-me" data-side="me" tabindex="0" aria-label="选择你的英雄">
+            <div class="side-empty">
+              <div class="duel-avatar duel-avatar--empty"><span>+</span></div>
+              <div class="duel-copy">
+                <span class="duel-tag">我方英雄 · MY PICK</span>
+                <div class="duel-title">选择你的英雄</div>
+                <div class="duel-sub">点击检索全 173 位英雄</div>
+              </div>
+            </div>
+            <div class="side-info" id="info-me" hidden></div>
+          </article>
 
-        <div class="vs-actions">
-          <button class="vs-btn" id="btn-swap" type="button" title="交换先后手">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            交换
-          </button>
-          <button class="vs-btn" id="btn-random" type="button" title="随机一组对位">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.4" fill="currentColor"/><circle cx="15" cy="15" r="1.4" fill="currentColor"/><circle cx="15" cy="9" r="1.4" fill="currentColor"/><circle cx="9" cy="15" r="1.4" fill="currentColor"/></svg>
-            随机
-          </button>
-        </div>
-
-        <div class="lane-bar" id="lane-bar">
-          <span class="lane-bar-label" id="lane-bar-label">对位分路</span>
-          <div class="lane-bar-opts" id="lane-opts"></div>
-        </div>
-
-        <div class="duo-bar" id="duo-bar" hidden>
-          <div class="duo-side duo-side--me">
-            <span class="duo-bar-k">我方搭档</span>
-            <button class="duo-slot" id="duo-slot-me" type="button" data-partner="meSup"><span class="duo-slot-empty">＋ 选择辅助</span></button>
+          <!-- 中轴：VS 徽章 + 交换/随机 -->
+          <div class="duel-mid">
+            <div class="vs-ring" aria-hidden="true"><span>VS</span></div>
+            <div class="vs-actions">
+              <button class="vs-btn" id="btn-swap" type="button" title="交换先后手">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                交换
+              </button>
+              <button class="vs-btn" id="btn-random" type="button" title="随机一组对位">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.4" fill="currentColor"/><circle cx="15" cy="15" r="1.4" fill="currentColor"/><circle cx="15" cy="9" r="1.4" fill="currentColor"/><circle cx="9" cy="15" r="1.4" fill="currentColor"/></svg>
+                随机
+              </button>
+            </div>
           </div>
-          <span class="duo-bar-x">2v2 双人组</span>
-          <div class="duo-side duo-side--foe">
-            <span class="duo-bar-k">对手搭档</span>
-            <button class="duo-slot" id="duo-slot-foe" type="button" data-partner="foeSup"><span class="duo-slot-empty">＋ 选择辅助</span></button>
-          </div>
+
+          <!-- 右侧：对线英雄 -->
+          <article class="duel-slot duel-slot--foe" id="slot-foe" data-side="foe" tabindex="0" aria-label="选择对线英雄">
+            <div class="side-empty">
+              <div class="duel-avatar duel-avatar--empty"><span>+</span></div>
+              <div class="duel-copy">
+                <span class="duel-tag">对线英雄 · MATCHUP</span>
+                <div class="duel-title">选择对线英雄</div>
+                <div class="duel-sub">挑出你要对线的对手</div>
+              </div>
+            </div>
+            <div class="side-info" id="info-foe" hidden></div>
+          </article>
         </div>
 
-        <div class="stage-status" id="stage-status">
-          <span class="status-dot"></span><span id="status-text">点击左右两侧，分别选择你的英雄与对线对手</span>
+        <!-- 分路选择 + 双人路搭档条 -->
+        <div class="stage-controls">
+          <div class="lane-bar" id="lane-bar">
+            <span class="lane-bar-label" id="lane-bar-label">对位分路</span>
+            <div class="lane-bar-opts" id="lane-opts"></div>
+          </div>
+
+          <div class="duo-bar" id="duo-bar" hidden>
+            <div class="duo-side duo-side--me">
+              <span class="duo-bar-k">我方搭档</span>
+              <button class="duo-slot" id="duo-slot-me" type="button" data-partner="meSup"><span class="duo-slot-empty">＋ 选择辅助</span></button>
+            </div>
+            <span class="duo-bar-x">2v2 双人组</span>
+            <div class="duo-side duo-side--foe">
+              <span class="duo-bar-k">对手搭档</span>
+              <button class="duo-slot" id="duo-slot-foe" type="button" data-partner="foeSup"><span class="duo-slot-empty">＋ 选择辅助</span></button>
+            </div>
+          </div>
+
+          <div class="quick-presets" id="quick-presets" aria-label="热门经典对位一键速查">
+            <span class="qp-label">热门速查</span>
+            <button type="button" class="qp-chip" data-preset="top:Darius:Garen">诺手 vs 盖伦</button>
+            <button type="button" class="qp-chip" data-preset="mid:Yasuo:Zed">亚索 vs 劫</button>
+            <button type="button" class="qp-chip" data-preset="top:Teemo:Darius">提莫 vs 诺手</button>
+            <button type="button" class="qp-chip" data-preset="bot:Jhin:Kaisa">烬 vs 卡莎</button>
+            <button type="button" class="qp-chip" data-preset="mid:Ahri:Akali">阿狸 vs 阿卡丽</button>
+          </div>
+
+          <div class="stage-status" id="stage-status">
+            <span class="status-dot"></span><span id="status-text">点击上方左右槽位选择双方英雄，或直接点热门速查</span>
+          </div>
         </div>
       </div>
-
-      <!-- 左侧：我的英雄 -->
-      <article class="stage-side stage-side--me" id="slot-me" data-side="me" tabindex="0" aria-label="选择你的英雄">
-        <div class="side-empty">
-          <div class="side-empty-tag">我方英雄 · 我的选择</div>
-          <div class="side-empty-plus">+</div>
-          <div class="side-empty-title">选择你的英雄</div>
-          <div class="side-empty-sub">打开英雄大全 · 支持分路、职业筛选与搜索</div>
-          <span class="side-empty-btn">进入英雄大全</span>
-        </div>
-        <div class="side-info" id="info-me" hidden></div>
-      </article>
-
-      <!-- 右侧：对线英雄 -->
-      <article class="stage-side stage-side--foe" id="slot-foe" data-side="foe" tabindex="0" aria-label="选择对线英雄">
-        <div class="side-empty">
-          <div class="side-empty-tag">对线英雄 · 对手选择</div>
-          <div class="side-empty-plus">+</div>
-          <div class="side-empty-title">选择对线英雄</div>
-          <div class="side-empty-sub">打开英雄大全 · 挑出你要对线的对手</div>
-          <span class="side-empty-btn">进入英雄大全</span>
-        </div>
-        <div class="side-info" id="info-foe" hidden></div>
-      </article>
 
       <a class="stage-scroll" href="#report" aria-label="查看对位报告">
         <span>下滑看对位报告</span>
@@ -247,8 +266,8 @@
   <script src="assets/js/data/patch.js?v=10"></script>
   <script src="assets/js/data/meta.js?v=10"></script>
   <script src="assets/js/data/runes_fallback.js?v=10"></script>
-  <script src="assets/js/data/focal.js?v=11"></script>
-  <script src="assets/js/engine.js?v=11"></script>
-  <script src="assets/js/app.js?v=11"></script>
+  <script src="assets/js/data/focal.js?v=12"></script>
+  <script src="assets/js/engine.js?v=12"></script>
+  <script src="assets/js/app.js?v=12"></script>
 </body>
 </html>
