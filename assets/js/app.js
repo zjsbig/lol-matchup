@@ -6,6 +6,32 @@
   const VERSION = E.version;
 
   const splashUrl = id => `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${id}_0.jpg`;
+  const FOCAL = window.LOL_FOCAL || {};
+  const SPLASH_W = 1215, SPLASH_H = 717;
+  let artFocusTimer = null;
+  // 根据每个英雄原画的人物焦点（LOL_FOCAL）和当前舞台尺寸，实时计算背景取景位置：
+  // 让英雄的脸/主体落在各自半区的 56% / 44% 处（靠近中线但不被 VS 与暗角遮住）
+  function applyArtFocus(side, id) {
+    const art = $(side === 'me' ? '#art-me' : '#art-foe');
+    if (!art || !id) return;
+    const f = FOCAL[id] || [0.5, 0.35];
+    const box = art.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const scale = Math.max(box.width / SPLASH_W, box.height / SPLASH_H);
+    const bgW = SPLASH_W * scale, bgH = SPLASH_H * scale;
+    const tx = side === 'me' ? 0.56 : 0.44; // 目标落点：面板内横向位置
+    const ty = 0.42;                         // 目标落点：面板内纵向位置（脸/上身）
+    const ox = bgW - box.width, oy = bgH - box.height;
+    const clampPct = v => Math.max(0, Math.min(100, v));
+    const px = ox > 1 ? clampPct(((f[0] * bgW - tx * box.width) / ox) * 100) : 50;
+    const py = oy > 1 ? clampPct(((f[1] * bgH - ty * box.height) / oy) * 100) : 50;
+    art.style.backgroundPosition = `${px.toFixed(2)}% ${py.toFixed(2)}%`;
+  }
+  function refocusStage() {
+    const me = state.me || state.showcase.me, foe = state.foe || state.showcase.foe;
+    if (me) applyArtFocus('me', me.id);
+    if (foe) applyArtFocus('foe', foe.id);
+  }
   const loadingUrl = id => `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${id}_0.jpg`;
   const iconUrl = id => `https://ddragon.leagueoflegends.com/cdn/${VERSION}/img/champion/${id}.png`;
   const fallbackAttr = id => `onerror="this.onerror=null;this.src='${iconUrl(id)}'"`;
@@ -250,6 +276,9 @@
     artMe.className = 'stage-art stage-art--me ' + (state.me ? 'is-picked is-tinted-me' : 'is-idle');
     artFoe.className = 'stage-art stage-art--foe ' + (state.foe ? 'is-picked is-tinted-foe' : 'is-idle');
     stage.classList.toggle('is-duel', !!(state.me && state.foe));
+    applyArtFocus('me', pickMe.id);
+    applyArtFocus('foe', pickFoe.id);
+    requestAnimationFrame(() => { applyArtFocus('me', pickMe.id); applyArtFocus('foe', pickFoe.id); });
 
     ['me', 'foe'].forEach(side => {
       const champ = state[side];
@@ -266,9 +295,14 @@
       const patch = E.patchFor(champ.id);
       const patchPill = patch ? `<span class="pill pill--gold">${E.patchList().patch} 更新公告有改动</span>` : '';
       info.innerHTML = `
-        <span class="side-info-tag">${isFoe ? '对线英雄 · 对手选择' : '我方英雄 · 我的选择'}</span>
-        <div class="side-info-name">${esc(champ.name)}</div>
-        <div class="side-info-title">${esc(champ.title)}</div>
+        <div class="side-info-head">
+          <img class="side-info-icon" src="${iconUrl(champ.id)}" alt="${esc(champ.name)}" loading="lazy" onerror="this.style.display='none'">
+          <div class="side-info-id">
+            <span class="side-info-tag">${isFoe ? '对线英雄 · 对手选择' : '我方英雄 · 我的选择'}</span>
+            <div class="side-info-name">${esc(champ.name)}</div>
+            <div class="side-info-title">${esc(champ.title)}</div>
+          </div>
+        </div>
         <div class="side-info-pills">
           ${lanePills}
           <span class="pill ${isFoe ? 'pill--red' : ''}">${cls.name}</span>
@@ -1843,7 +1877,7 @@
     }
     resize(); make(); tick();
     let rt;
-    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { resize(); make(); }, 180); });
+    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { resize(); make(); }, 180); clearTimeout(artFocusTimer); artFocusTimer = setTimeout(refocusStage, 100); });
   }
 
   /* ---------------- 运行时检查新版本（仅提示，数据由脚本更新） ---------------- */
