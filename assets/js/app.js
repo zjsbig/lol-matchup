@@ -21,18 +21,70 @@
   function ddItemIcon(id) { return `https://ddragon.leagueoflegends.com/cdn/${VERSION}/img/item/${id}.png`; }
   function ddSpellIcon(key) { return `https://ddragon.leagueoflegends.com/cdn/${VERSION}/img/spell/${key}.png`; }
   function ddRuneIcon(path) { return `https://ddragon.leagueoflegends.com/cdn/img/${path}`; }
+  // 严格按当前分路取 OP.GG 数据：没有该分路样本就返回 null，绝不拿其他分路的符文/出门装冒充
   function metaFor(id, lane) {
     const c = META && META.champions && META.champions[id];
     if (!c) return null;
     const want = META_POS[lane] || lane;
-    let key = c[want] ? want : null;
-    if (!key && (lane === 'bot' || lane === 'support')) {
-      const alt = lane === 'bot' ? 'support' : 'adc';
-      if (c[alt]) key = alt;
+    if (!c[want]) return null;
+    return Object.assign({ _pos: want, _fallback: false }, c[want]);
+  }
+  function cleanSummonText(c, lane) {
+    if (lane === 'jungle') return '闪现 + 惩戒';
+    if (!c || !c.sum) return '';
+    const parts = String(c.sum).split('/').map(x => x.trim()).filter(x => x && !/惩戒/.test(x));
+    if (!parts.length) return '闪现 + 引燃';
+    const hasSecond = parts.some(x => /引燃|传送|屏障|治疗|疾跑|虚弱|净化/.test(x));
+    if (!hasSecond) parts.push(lane === 'support' ? '引燃' : '引燃');
+    return parts.join(' / ');
+  }
+  function laneSummonTxt(c, m, lane) {
+    if (m && m.spells && m.spells.length && m.spells[0].s) {
+      const t = m.spells[0].s.map(k => spellName(k)).filter(Boolean).join(' + ');
+      if (t) return t;
     }
-    if (!key) { const ks = Object.keys(c); if (ks.length) key = ks[0]; }
-    if (!key) return null;
-    return Object.assign({ _pos: key, _fallback: key !== want }, c[key]);
+    return cleanSummonText(c, lane) || '闪现 + 引燃';
+  }
+  function laneStartInfo(c, m, lane) {
+    if (m && m.starter && m.starter.ids && m.starter.ids.length) {
+      const names = m.starter.ids.map(id => itemName(id)).filter(Boolean);
+      if (names.length) return { n: names.join(' + '), d: 'OP.GG 当前分路主流出门装' };
+    }
+    if (lane === 'jungle') return { n: '打野宠物 + 生命药水', d: '打野不买多兰：风行狐幼体 / 踏苔蜥幼苗 / 焰爪猫幼崽 三选一 + 生命药水，开局就有对野怪额外伤害与经验' };
+    if (lane === 'support') return { n: '辅助装 + 生命药水', d: '辅助开局买辅助装（云游图鉴系列），不抢 ADC 补刀；该分路暂无 OP.GG 样本' };
+    if (c.build && c.build.start && !/宠物|风行狐|踏苔蜥|焰爪猫|森林伙伴|火爪|苔原|打野/.test(c.build.start.n)) return { n: c.build.start.n, d: c.build.start.d };
+    // 打野英雄被拿去打线上且该分路无 OP.GG 样本时，不能把打野宠物当线上出门装
+    return { n: '多兰之刃 + 生命药水', d: '该分路暂无 OP.GG 样本，按常规线上出门参考（不套用打野宠物出门）' };
+  }
+  function laneRecallInfo(c, m, lane) {
+    if (lane === 'jungle') return { n: '升级打野宠物 + 速度之靴 + 控制守卫', d: '第一次回家优先升级打野宠物（提升刷野与惩戒伤害）+ 草鞋；每次出门带真眼' };
+    if (lane === 'support') return { n: '升级辅助装 + 速度之靴 + 控制守卫', d: '辅助装优先升级，回城必带真眼排河道/三角草视野' };
+    if (c.build && c.build.recall) return { n: c.build.recall.n, d: c.build.recall.d };
+    return { n: '第一件成装小件 + 速度之靴', d: '先做核心成装的小件' };
+  }
+  function laneBootsTxt(c, m) {
+    if (m && m.boots && m.boots.ids && m.boots.ids.length) {
+      const names = m.boots.ids.map(id => itemName(id)).filter(Boolean);
+      if (names.length) return names.join(' / ');
+    }
+    return (c.build && c.build.boots) || '按对面伤害类型选鞋';
+  }
+  function laneCoreItems(c, m, n) {
+    if (m && m.core && m.core[0] && m.core[0].ids && m.core[0].ids.length) {
+      return m.core[0].ids.slice(0, n || 3).map(id => itemName(id)).filter(Boolean);
+    }
+    return (c.build && c.build.core ? c.build.core : []).slice(0, n || 3).map(x => x.n);
+  }
+  function laneSpikeItem(c, m, lane) {
+    if (m && m.core && m.core[0] && m.core[0].ids && m.core[0].ids.length) {
+      const n = itemName(m.core[0].ids[0]);
+      if (n) return { n, d: 'OP.GG 同分路使用率最高的第一件成装，出完进入发力期', og: true };
+    }
+    if (lane === 'jungle') {
+      const n = (c.item && c.item.n) || laneCoreItems(c, null, 1)[0] || '核心成装';
+      return { n, d: ((c.item && c.item.d) || '') + '（该分路暂无 OP.GG 样本，按英雄通用核心装参考）', og: false };
+    }
+    return { n: c.item.n, d: c.item.d + '（该分路暂无 OP.GG 样本，按英雄通用核心装参考）', og: false };
   }
   function runeName(id) {
     const r = META && META.runes && META.runes[id];
@@ -492,7 +544,7 @@
         </div>
         ${metaHtml}
         <div class="detail-sec">
-          <h4>出装路线 <small>出门装 · 第一次回家小件 · 成装顺序 · 装备质变点</small></h4>
+          <h4>英雄通用出装画像 <small>非分路推荐：仅作英雄通用参考${c.lanes.includes('jungle') ? '（打野英雄请以上方 OP.GG 打野推荐或对位报告 03 配置为准，打野不买多兰）' : '；实战请以上方 OP.GG 分路推荐或对位报告 03 配置为准'}</small></h4>
           <div class="detail-build">
             <div class="build-col">
               <div class="build-col-title"><span>Ⅰ</span>出门装</div>
@@ -631,12 +683,24 @@
         </article>`;
     }).join('');
 
+    /* ---------- 当前分路数据（严格匹配，不跨分路套用） ---------- */
+    const mA = metaFor(A.id, r.lane), mB = metaFor(B.id, r.lane);
+    const myItem = laneSpikeItem(A, mA, r.lane), foeItem = laneSpikeItem(B, mB, r.lane);
+    const mySum = laneSummonTxt(A, mA, r.lane), foeSum = laneSummonTxt(B, mB, r.lane);
+    const myStart = laneStartInfo(A, mA, r.lane), foeStart = laneStartInfo(B, mB, r.lane);
+    const myRecall = laneRecallInfo(A, mA, r.lane), foeRecall = laneRecallInfo(B, mB, r.lane);
+    const myBoots = laneBootsTxt(A, mA), foeBoots = laneBootsTxt(B, mB);
+    const myCoreNames = laneCoreItems(A, mA, 4), foeCoreNames = laneCoreItems(B, mB, 4);
     const b = A.build;
-    const coreChain = b.core.map((it, i) => `
+    const coreChain = myCoreNames.map((n, i) => {
+      const fb = (b.core && b.core[i]) || null;
+      const desc = (mA && mA.core && mA.core[0] && mA.core[0].ids[i]) ? `OP.GG ${r.laneName}位置核心成装（${i === 0 ? '第一件成装' : '第' + (i + 1) + '件'}）` : (fb ? fb.d : '');
+      return `
       <div class="build-item${i === 0 ? ' build-item--spike' : ''}">
-        <div class="build-item-n">${esc(it.n)}${i === 0 ? '<span class="build-item-tag">装备质变点</span>' : ''}</div>
-        <div class="build-item-d">${esc(it.d)}</div>
-      </div>`).join('');
+        <div class="build-item-n">${esc(n)}${i === 0 ? '<span class="build-item-tag">装备质变点</span>' : ''}</div>
+        <div class="build-item-d">${esc(desc)}</div>
+      </div>`;
+    }).join('');
     const counters = r.counterItems.map(c => `
       <div class="counter-card${c.k === r.pickCounter ? ' is-pick' : ''}">
         <div class="counter-k"><span>${esc(c.label)}</span>${c.k === r.pickCounter ? '<span class="counter-pick">本局优先</span>' : ''}</div>
@@ -714,7 +778,9 @@
         <div class="lane-banner-main">
           <div class="lane-banner-title">${esc(r.laneInfo.name)} · ${esc(r.laneFormat)} <small>${esc(r.laneInfo.tag || '')}</small></div>
           <p>${esc(r.laneInfo.desc || '')}</p>
-          <p class="lane-banner-kite"><b>射程与拉扯：</b>${esc(r.rangeText)}</p>
+          ${r.lane === 'jungle'
+            ? `<p class="lane-banner-kite"><b>野区对位要点：</b>${esc(r.jungle ? r.jungle.earlyTip : '')}</p>`
+            : `<p class="lane-banner-kite"><b>${r.lane === 'mid' ? '线权与拉扯：' : '射程与拉扯：'}</b>${esc(r.rangeText)}</p>`}
         </div>
         <div class="lane-banner-keys">${(r.laneInfo.keys || []).map(k => `<span class="pill pill--gold">${esc(k)}</span>`).join('')}</div>
       </div>`;
@@ -786,9 +852,9 @@
           </div>
           <div class="profile-rows">
             <div class="prow"><span class="prow-label">质变点</span><span class="prow-val">${spikes}</span></div>
-            <div class="prow"><span class="prow-label">装备质变</span><span class="prow-val">${esc(c.item.n)}：${esc(c.item.d)}</span></div>
+            <div class="prow"><span class="prow-label">装备质变</span><span class="prow-val">${esc((isFoe ? foeItem : myItem).n)}：${esc((isFoe ? foeItem : myItem).d)}</span></div>
             ${lvNow}
-            <div class="prow"><span class="prow-label">召唤师技能</span><span class="prow-val">${esc(c.sum || '')}</span></div>
+            <div class="prow"><span class="prow-label">召唤师技能（${esc(r.laneName)}）</span><span class="prow-val">${esc(isFoe ? foeSum : mySum)}</span></div>
             <div class="prow"><span class="prow-label">核心连招</span><span class="prow-val">${esc(c.combo)}</span></div>
           </div>
         </div>`;
@@ -796,7 +862,7 @@
 
     const sourcePill = r.curated
       ? `<span class="pill">✦ 精选对位笔记${r.hasNotes ? ' + 分级教科书' : ''}</span>`
-      : `<span class="pill pill--muted">按英雄画像与等级曲线推演</span>`;
+      : `<span class="pill pill--muted">按${esc(r.laneName)}分路打法与等级曲线推演</span>`;
 
     /* ---------- 开局 1 分钟速览 ---------- */
     const lvOf = lv => r.levels.find(x => x.lv === lv);
@@ -809,15 +875,24 @@
       ? `（${rangeGap > 0 ? A.name : B.name} 远 ${Math.abs(rangeGap)} 码：${rangeGap > 0 ? '卡在 ' + (B.range + 15) + '-' + A.range + ' 码补刀偷点，对手往前一步你退一步再回头点' : '别站进对手 ' + B.range + ' 码射程里补刀，等其技能或补刀僵直再上前'}）`
       : (rA && !rB ? `（你远程 ${A.range} 码打他近战 ${B.range} 码：站兵后消耗，他贴脸就退，保持 ${Math.max(120, A.range - B.range - 80)} 码以上）` : (!rA && rB ? `（对手远程 ${B.range} 码、你近战 ${A.range} 码：贴兵线两侧走，等他交完消耗技能再贴脸打一套）` : `（双方近战：抢先手打一套技能就后撤，别站桩对 A）`));
     const mainWarn = (r.watch[0] || '') + (r.curated && r.curated.mine && r.curated.mine[0] ? ' ' + r.curated.mine[0] : '');
-    const quickItems = [
+    const isJg = r.lane === 'jungle';
+    const quickItems = [];
+    if (r.jungle) {
+      quickItems.push({ k: '开局', t: `${A.name} ${r.jungle.A.start}：${r.jungle.A.clear}；${B.name} ${r.jungle.B.start}：${r.jungle.B.clear}。3:30 河蟹是第一节奏点。` });
+    } else if (r.lane === 'mid') {
+      quickItems.push({ k: '线权', t: '中路短线：先用技能清后排兵抢线权，清完往河道/边路靠 3-5 秒；两侧草丛插真眼，别无视野越过河道中线。' });
+    } else {
+      quickItems.push({ k: '兵线', t: '上路长线：前 3 级把兵线控在己方半场，抢 2 级压一波；3 级前河道/三角草插眼防打野第一波抓上。' });
+    }
+    quickItems.push(
       { k: '1 级', t: lvOf(1).advice },
       { k: '2 级', t: lvOf(2).advice },
       { k: '3 级', t: lvOf(3).advice },
       { k: '6 级', t: lvOf(6).advice },
-      { k: '首件成装', t: `你「${A.item.n}」——${A.item.d}；对手「${B.item.n}」——${B.item.d}` },
-      { k: '最需注意', t: mainWarn || (r.textbook.find(x => x.t.indexOf('换血') >= 0) || {}).d || '' }
-    ];
-    const lvChip = (x, isFoe) => `<span class="chip${isFoe ? ' chip--foe' : ''}">${x.short} ${esc(x.who.replace(A.name + ' ', '').replace(B.name + ' ', ''))}</span>`;
+      { k: '首件成装', t: `${myItem.og ? 'OP.GG 同分路' : '通用参考'}：你「${myItem.n}」——${myItem.d}；对手「${foeItem.n}」——${foeItem.d}` },
+      { k: '最需注意', t: mainWarn || (r.textbook.find(x => /换血|野区遭遇/.test(x.t)) || {}).d || '' }
+    );
+    const lvChip = (x, isFoe) => `<span class="chip${isFoe ? ' chip--foe' : ''}" title="当前分路强度对比 ${x.aPow}:${x.bPow}">${x.short} ${esc(x.who.replace(A.name + ' ', '').replace(B.name + ' ', ''))} ${x.aPow}:${x.bPow}</span>`;
     const quickHtml = `
       <section class="quick reveal">
         <div class="sec-bar sec-bar--quick"><span class="step-tag">01</span><div><b>开局 1 分钟速览</b><span>对局加载时先看这里：谁强、怎么打、带什么、先出什么</span></div></div>
@@ -834,11 +909,14 @@
             <p class="quick-summary">${esc(r.summary)}</p>
           </div>
           <div class="quick-facts">
-            <div class="quick-fact"><span>你的强势等级</span><div class="spike-chips">${strongLv.length ? strongLv.map(x => lvChip(x, false)).join('') : '<span class="chip chip--mute">无 1v1 优势等级，靠节奏与团战</span>'}</div></div>
-            <div class="quick-fact"><span>对手强势等级</span><div class="spike-chips">${foeLv.length ? foeLv.map(x => lvChip(x, true)).join('') : '<span class="chip chip--mute">对手没有明显强势等级</span>'}</div></div>
-            <div class="quick-fact"><span>质变等级</span><div class="quick-fact-text">${esc(A.name)}：${(A.sp || []).map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}　｜　${esc(B.name)}：${(B.sp || []).map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}</div></div>
-            <div class="quick-fact"><span>射程对比</span><div class="quick-fact-text">${esc(A.name)} ${A.range} 码 vs ${esc(B.name)} ${B.range} 码${esc(rangeShort)}</div></div>
-            <div class="quick-fact"><span>装备质变点</span><div class="quick-fact-text">你出完「${esc(A.item.n)}」质变；对手出完「${esc(B.item.n)}」质变，注意 ${esc(B.item.n)} 成型的那一波别硬拼。</div></div>
+            <div class="quick-fact"><span>${isJg ? '你的强势节奏点' : '你的强势等级'}</span><div class="spike-chips">${strongLv.length ? strongLv.map(x => lvChip(x, false)).join('') : `<span class="chip chip--mute">${isJg ? '无前期节奏优势，靠刷野与反蹲' : '无 1v1 优势等级，靠节奏与团战'}</span>`}</div></div>
+            <div class="quick-fact"><span>${isJg ? '对手强势节奏点' : '对手强势等级'}</span><div class="spike-chips">${foeLv.length ? foeLv.map(x => lvChip(x, true)).join('') : '<span class="chip chip--mute">对手没有明显强势等级</span>'}</div></div>
+            <div class="quick-fact"><span>${isJg ? '节奏质变点' : '质变等级'}</span><div class="quick-fact-text">${esc(A.name)}：${(A.sp || []).map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}　｜　${esc(B.name)}：${(B.sp || []).map(s => 'L' + s.lv + ' ' + s.t).join('、') || 'L6'}</div></div>
+            ${isJg
+              ? `<div class="quick-fact"><span>野区开局与单挑</span><div class="quick-fact-text">${esc(A.name)} 开局 ${esc(r.jungle.A.start)}（${esc(r.jungle.A.clear)}）　｜　${esc(B.name)} 开局 ${esc(r.jungle.B.start)}（${esc(r.jungle.B.clear)}）</div></div>`
+              : `<div class="quick-fact"><span>${r.lane === 'mid' ? '线权与射程' : '射程对比'}</span><div class="quick-fact-text">${esc(A.name)} ${A.range} 码 vs ${esc(B.name)} ${B.range} 码${esc(rangeShort)}</div></div>`}
+            <div class="quick-fact"><span>召唤师技能（${esc(r.laneName)}）</span><div class="quick-fact-text">你：${esc(mySum)}　｜　对手：${esc(foeSum)}</div></div>
+            <div class="quick-fact"><span>装备质变点</span><div class="quick-fact-text">你出完「${esc(myItem.n)}」质变；对手出完「${esc(foeItem.n)}」质变，注意 ${esc(foeItem.n)} 成型的那一波别硬拼。</div></div>
             ${(r.patchA || r.patchB) ? `<div class="quick-fact"><span>版本改动</span><div class="spike-chips">${patchRow(A, r.patchA, false)}${patchRow(B, r.patchB, true)}</div></div>` : ''}
           </div>
         </div>
@@ -849,19 +927,18 @@
       </section>`;
 
     /* ---------- 02 OP.GG 数据对比 ---------- */
-    const mA = metaFor(A.id, r.lane), mB = metaFor(B.id, r.lane);
     const metaLabel = META ? `${META.region} · ${META.tier} · 版本 ${META.patch}` : '';
     const ogCard = (c, m, isFoe) => {
       const cls = 'og-card' + (isFoe ? ' og-card--foe' : '');
       if (!m) return `<div class="${cls}">
         <div class="og-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div><b>${esc(c.name)}</b><span>${esc(r.laneName)} · 暂无该分路 OP.GG 样本</span></div></div>
-        <p class="og-nodata">OP.GG 在本版本该分路暂无足够样本，以下配置与结论由本站英雄画像推演。</p></div>`;
+        <p class="og-nodata">OP.GG 本版本在${esc(r.laneName)}位置暂无 ${esc(c.name)} 的足够样本；本报告不会拿其他分路的符文/出装冒充，03 配置与结论按${esc(r.laneName)}打法单独推演。</p></div>`;
       const pos = POS_ZH[m._pos] || '';
       const stat = (label, val) => `<div class="og-stat"><span class="og-stat-k">${label}</span><div class="og-bar"><i style="width:${Math.max(4, Math.min(100, (val || 0) * 100))}%"></i></div><b>${pctTxt(val)}</b></div>`;
       return `<div class="${cls}">
         <div class="og-card-head">
           <img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy">
-          <div><b>${esc(c.name)}</b><span>${esc(pos)} · 同位置第 <em>${m.rank || '—'}</em> 名${m._fallback ? ` · 按${esc(pos)}位数据` : ''}</span></div>
+          <div><b>${esc(c.name)}</b><span>${esc(pos)} · 同位置第 <em>${m.rank || '—'}</em> 名</span></div>
           <span class="og-tier og-tier--${m.tier}">${TIER_LABEL[m.tier] || 'T?'}<small>${TIER_DESC[m.tier] || ''}</small></span>
         </div>
         <div class="og-stats">
@@ -872,20 +949,29 @@
       </div>`;
     };
     const ogSection = `<section class="og-section reveal">
-      <div class="sec-bar"><span class="step-tag">02</span><div><b>OP.GG 版本数据对比</b><span>${esc(metaLabel)} · 双方在同位置的梯度、胜率、登场率与禁用率</span></div><span class="og-badge">OP.GG</span></div>
+      <div class="sec-bar"><span class="step-tag">02</span><div><b>OP.GG 版本数据对比</b><span>${esc(metaLabel)} · 仅对比双方在${esc(r.laneName)}位置的梯度、胜率、登场率与禁用率</span></div><span class="og-badge">OP.GG</span></div>
       <div class="og-duel">${ogCard(A, mA, false)}${ogCard(B, mB, true)}</div>
     </section>`;
 
     /* ---------- 03 本局配置：符文 / 召唤师技能 / 加点 / 出装 ---------- */
-    const setupCard = (c, m, isFoe, roleTag) => {
+    const setupCard = (c, m, isFoe, roleTag, lane) => {
+      const ln = lane || r.lane;
       const cls = 'setup-card ' + (isFoe ? 'setup-card--foe' : 'setup-card--me');
-      const headBase = `<div class="setup-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div><b>${esc(c.name)}</b><span>${m ? esc(POS_ZH[m._pos] || '') + ' · ' + (TIER_LABEL[m.tier] || '') + ' · 胜率 ' + pctTxt(m.win) : '暂无 OP.GG 样本'}</span></div><span class="setup-side-tag">${roleTag || (isFoe ? '对线英雄' : '我方英雄')}</span></div>`;
+      const headSpan = m
+        ? `${esc(POS_ZH[m._pos] || '')} · ${TIER_LABEL[m.tier] || ''} · 胜率 ${pctTxt(m.win)}`
+        : `${esc(POS_ZH[META_POS[ln]] || K.lanes[ln] || '')} · 暂无 OP.GG 样本`;
+      const headBase = `<div class="setup-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div><b>${esc(c.name)}</b><span>${headSpan}</span></div><span class="setup-side-tag">${roleTag || (isFoe ? '对线英雄' : '我方英雄')}</span></div>`;
       if (!m) {
-        const bb = c.build;
+        const sum = laneSummonTxt(c, null, ln);
+        const st = laneStartInfo(c, null, ln);
+        const rc = laneRecallInfo(c, null, ln);
+        const cores = laneCoreItems(c, null, 4);
         return `<div class="${cls}">${headBase}
-          <div class="setup-sub"><div class="setup-subhead">画像推荐配置</div>
-            <div class="setup-line"><span class="setup-k">召唤师技能</span><span class="setup-v">${esc(c.sum || '—')}</span></div>
-            <div class="setup-line"><span class="setup-k">出装</span><span class="setup-v">${esc(bb.start.n)} → ${esc(bb.recall.n)} → ${esc(bb.core.map(x => x.n).join(' → '))}</span></div>
+          <div class="setup-sub"><div class="setup-subhead">${ln === 'jungle' ? '打野通用开局（不买多兰）' : '画像推荐配置'} · 该分路 OP.GG 样本不足</div>
+            <div class="setup-line"><span class="setup-k">召唤师技能</span><span class="setup-v">${esc(sum)}</span></div>
+            <div class="setup-line"><span class="setup-k">出门装</span><span class="setup-v">${esc(st.n)}</span></div>
+            <div class="setup-line"><span class="setup-k">第一次回家</span><span class="setup-v">${esc(rc.n)}</span></div>
+            <div class="setup-line"><span class="setup-k">核心装参考</span><span class="setup-v">${esc(c.core || cores.join(' → '))}</span></div>
             <div class="setup-line"><span class="setup-k">核心连招</span><span class="setup-v">${esc(c.combo || '—')}</span></div>
           </div></div>`;
       }
@@ -930,8 +1016,8 @@
     };
     const setupSection = `<section class="setup reveal">
       <div class="sec-bar"><span class="step-tag">03</span><div><b>本局配置 · 直接照抄</b><span>双方已按当前分路匹配 OP.GG 主流符文、召唤师技能、技能加点与出装</span></div><span class="og-badge">OP.GG</span></div>
-      <div class="setup-grid">${setupCard(A, mA, false)}${setupCard(B, mB, true)}</div>
-      <p class="setup-note">说明：符文、技能加点与装备为 OP.GG 当前版本同分路使用率最高的主流方案；对手配置用于预判其爆发与关键技能时间点。</p>
+      <div class="setup-grid">${setupCard(A, mA, false, null, r.lane)}${setupCard(B, mB, true, null, r.lane)}</div>
+      <p class="setup-note">说明：符文、技能加点与装备为 OP.GG 当前版本${esc(r.laneName)}位置使用率最高的主流方案；若某英雄在该分路样本不足，会显示${esc(r.laneName)}通用开局提示（例如打野必带惩戒、买打野宠物、不买多兰），不会拿其他分路的配置冒充。</p>
     </section>`;
 
     /* ---------- 04 Counter 对位与换人建议 ---------- */
@@ -968,14 +1054,16 @@
       </div>`;
     };
     const counterSection = `<section class="og-counters reveal">
-      <div class="sec-bar"><span class="step-tag">04</span><div><b>Counter 对位 · 克制关系与换人建议</b><span>数据来自 OP.GG 同分路对位统计（${esc(metaLabel)}）· 可直接点击「换我打」切换我方英雄</span></div><span class="og-badge">OP.GG</span></div>
+      <div class="sec-bar"><span class="step-tag">04</span><div><b>Counter 对位 · 克制关系与换人建议</b><span>仅使用 OP.GG ${esc(r.laneName)}位置同分路对位统计（${esc(metaLabel)}）· 可直接点击「换我打」切换我方英雄</span></div><span class="og-badge">OP.GG</span></div>
       ${directHtml}
-      <div class="og-counter-grid">
-        ${counterCard(`克制 ${esc(B.name)} 的英雄`, `${esc(B.name)} 对位胜率越低，越适合拿来应对；点击「换我打」立即切换`, mB && mB.weak, 'beat-foe')}
-        ${counterCard(`${esc(A.name)} 需要避开的克星`, `这些英雄对位 ${esc(A.name)} 时占优，遇到要稳线或换人`, mA && mA.weak, 'avoid-me')}
-        ${counterCard(`${esc(A.name)} 好打的对手`, `${esc(A.name)} 对位这些英雄时胜率更高`, mA && mA.strong, 'good-me')}
-        ${counterCard(`${esc(B.name)} 好打的英雄`, `${esc(B.name)} 对位这些英雄时占优，需留意对面换人与阵容搭配`, mB && mB.strong, 'foe-good')}
-      </div>
+      ${(!mA && !mB)
+        ? `<div class="og-direct og-direct--none"><b>同分路克制样本不足</b><span>OP.GG 本版本在${esc(r.laneName)}位置暂无 ${esc(A.name)} 与 ${esc(B.name)} 的足够样本，无法给出同分路克制链；这里不会用其他分路的数据替代，请以 01 速览、03 分路配置与深度教科书为准。</span></div>`
+        : `<div class="og-counter-grid">
+          ${counterCard(`克制 ${esc(B.name)} 的英雄`, `${esc(B.name)} 对位胜率越低越适合应对；点击「换我打」立即切换`, mB && mB.weak, 'beat-foe')}
+          ${counterCard(`${esc(A.name)} 需要避开的克星`, `这些英雄对位 ${esc(A.name)} 时占优，遇到要稳线或换人`, mA && mA.weak, 'avoid-me')}
+          ${counterCard(`${esc(A.name)} 好打的对手`, `${esc(A.name)} 对位这些英雄时胜率更高`, mA && mA.strong, 'good-me')}
+          ${counterCard(`${esc(B.name)} 好打的英雄`, `${esc(B.name)} 对位这些英雄时占优，需留意对面换人与阵容搭配`, mB && mB.strong, 'foe-good')}
+        </div>`}
     </section>`;
 
     /* ---------- 深度教科书（折叠区） ---------- */
@@ -1013,25 +1101,25 @@
       <div class="build-top">
         <div class="spike-card">
           <div class="spike-card-k">你的装备质变点 · 出完这件开始厉害</div>
-          <div class="spike-card-n">${esc(A.item.n)}</div>
-          <div class="spike-card-d">${esc(A.item.d)}</div>
+          <div class="spike-card-n">${esc(myItem.n)}</div>
+          <div class="spike-card-d">${esc(myItem.d)}</div>
         </div>
         <div class="spike-card spike-card--foe">
           <div class="spike-card-k">对手的装备质变点 · 他出完这件要小心</div>
-          <div class="spike-card-n">${esc(B.item.n)}</div>
-          <div class="spike-card-d">${esc(B.item.d)}${r.foeBuild ? `<br><span style="color:var(--muted);font-size:12.5px">对手全套：出门 ${esc(r.foeBuild.start.n)} → 回家 ${esc(r.foeBuild.recall.n)} → 核心 ${esc(r.foeBuild.core.map(x => x.n).join(' / '))}</span>` : ''}</div>
+          <div class="spike-card-n">${esc(foeItem.n)}</div>
+          <div class="spike-card-d">${esc(foeItem.d)}<br><span style="color:var(--muted);font-size:12.5px">对手全套：召唤 ${esc(foeSum)} · 出门 ${esc(foeStart.n)} → ${esc(foeRecall.n)} → 核心 ${esc(foeCoreNames.join(' / '))}</span></div>
         </div>
       </div>
       ${r.itemNote ? `<div class="item-note"><b>对位装备笔记：</b>${esc(r.itemNote.text)}</div>` : ''}
       <div class="build-grid">
         <div class="build-col">
-          <div class="build-col-title"><span>Ⅰ</span>出门装 & 第一次回家小件</div>
-          <div class="build-item"><div class="build-item-n">${esc(b.start.n)}</div><div class="build-item-d">${esc(b.start.d)}</div></div>
-          <div class="build-item"><div class="build-item-n">${esc(b.recall.n)}</div><div class="build-item-d">${esc(b.recall.d)}</div></div>
-          <div class="boots-line"><b>鞋子选择：</b>${esc(b.boots)}</div>
+          <div class="build-col-title"><span>Ⅰ</span>${r.lane === 'jungle' ? '打野开局 & 第一次回家（不买多兰）' : '出门装 & 第一次回家小件'}</div>
+          <div class="build-item"><div class="build-item-n">${esc(myStart.n)}</div><div class="build-item-d">${esc(myStart.d)}</div></div>
+          <div class="build-item"><div class="build-item-n">${esc(myRecall.n)}</div><div class="build-item-d">${esc(myRecall.d)}</div></div>
+          <div class="boots-line"><b>鞋子选择：</b>${esc(myBoots)}</div>
         </div>
         <div class="build-col">
-          <div class="build-col-title"><span>★</span>成装顺序 ${A.curated ? '<small style="font-family:var(--font-sans);font-size:11.5px;color:var(--gold-3);font-weight:400">· 精选画像</small>' : ''}</div>
+          <div class="build-col-title"><span>★</span>成装顺序 ${mA ? '<small style="font-family:var(--font-sans);font-size:11.5px;color:var(--gold-3);font-weight:400">· OP.GG 当前分路</small>' : '<small style="font-family:var(--font-sans);font-size:11.5px;color:var(--gold-3);font-weight:400">· 通用参考</small>'}</div>
           ${coreChain}
         </div>
       </div>
@@ -1044,20 +1132,27 @@
       <div class="tb-grid">${tbCards}</div>
       <div class="two-col">
         <div class="panel panel--foe">
-          <div class="panel-title">⚠ 对线期必须警惕的 ${esc(B.name)}</div>
+          <div class="panel-title">⚠ ${r.lane === 'jungle' ? `野区对位必须警惕的 ${esc(B.name)}` : (r.lane === 'mid' ? `中路对线必须警惕的 ${esc(B.name)}` : `对线期必须警惕的 ${esc(B.name)}`)}</div>
           <ul class="tips-list">${watchList}</ul>
         </div>
         ${foeTips}
       </div>`;
 
+    const tbSub = r.lane === 'jungle'
+      ? `开局路线 · 反野与防反野 · 抓人窗口 · 控龙节奏 · 视野 · 惩戒 · ${esc(A.name)} 细节`
+      : (r.lane === 'mid'
+        ? `线权 · 清线游走 · 河道视野 · 召唤师技能 · 越塔与回城 · ${esc(A.name)} 细节`
+        : (r.duo
+          ? `八强搭档 · 组合克制 · 2v2 换血 · 视野 · 回城 · ${esc(A.name)} 细节`
+          : `兵线 · 换血 · 防 3 级抓 · 视野 · 召唤师技能 · 越塔与单带 · ${esc(A.name)} 细节`));
     const folds = [
       fold('01', '综合判定与对局解读', `${esc(r.laneName)}${esc(r.laneFormat)} · 胜率倾向 · 等级对比`, verdictHtml),
-      fold('02', `分路说明与射程拉扯 · ${esc(r.laneName)}${esc(r.laneFormat)}`, `这条路怎么打 + ${A.name} ${A.range} 码 vs ${B.name} ${B.range} 码`, laneBanner),
-      fold('03', r.lane === 'jungle' ? '野区 1v1 逐级强度' : (r.duo ? '逐级强弱对比 · 双人路 2v2' : '逐级强弱对比'), `1 级 · 2 级 · 3 级 · 6 级 · 11 级 · 16 级 —— 谁强、强在哪、${r.lane === 'jungle' ? '几级抓人 / 入侵' : (r.duo ? '2 级怎么抢、双招怎么打' : '怎么打')}`, `<div class="lvl-list">${lvRows}</div>`),
-      fold('04', '三阶段走势', r.lane === 'jungle' ? '前期野区 · 节奏期 · 决胜期' : (r.duo ? '对线期 2v2 · 节奏期 · 决胜期' : '对线期 · 节奏期 · 决胜期'), `<div class="phase-grid">${phaseCards}</div>`),
+      fold('02', r.lane === 'jungle' ? `分路说明与野区对位 · ${esc(r.laneName)}${esc(r.laneFormat)}` : (r.lane === 'mid' ? `分路说明与线权拉扯 · ${esc(r.laneName)}${esc(r.laneFormat)}` : `分路说明与射程拉扯 · ${esc(r.laneName)}${esc(r.laneFormat)}`), r.lane === 'jungle' ? `打野怎么打：清野路线、3 级窗口、河蟹与控龙` : `这条路怎么打 + ${A.name} ${A.range} 码 vs ${B.name} ${B.range} 码`, laneBanner),
+      fold('03', r.lane === 'jungle' ? '野区节奏与逐级强度' : (r.duo ? '逐级强弱对比 · 双人路 2v2' : (r.lane === 'mid' ? '中路线权逐级对比' : '上路逐级强弱对比')), `1 级 · 2 级 · 3 级 · 6 级 · 11 级 · 16 级 —— 谁强、强在哪、${r.lane === 'jungle' ? '几级抓人 / 入侵 / 控资源' : (r.duo ? '2 级怎么抢、双招怎么打' : '怎么打')}`, `<div class="lvl-list">${lvRows}</div>`),
+      fold('04', '三阶段走势', r.lane === 'jungle' ? '前期野区 · 节奏期 · 决胜期' : (r.lane === 'mid' ? '对线期 · 游走期 · 团战期' : (r.duo ? '对线期 2v2 · 节奏期 · 决胜期' : '对线期 · 节奏期 · 单带期')), `<div class="phase-grid">${phaseCards}</div>`),
       laneExtra ? fold('05', r.jungle ? '野区对位与节奏' : '双人路组合与 2v2 打法', r.jungle ? '双方开局路线 · 3 级窗口 · 控龙节奏' : '最佳搭档 · 组合克制 · 2v2 五件事', laneExtra) : '',
-      fold(laneExtra ? '06' : '05', '装备与小件选择', '出门装 · 第一次回家小件 · 成装顺序 · 出完哪件开始强 · 针对装', buildInner),
-      fold(laneExtra ? '07' : '06', r.lane === 'jungle' ? '打野教科书' : (r.duo ? '双人路教科书' : '对线教科书'), `${esc(r.laneInfo.name)}打法 · 换血 · 兵线 / 野区 · 视野 · 召唤师技能 · 越塔 / 控龙 · 回城 · ${esc(A.name)} 细节`, tbInner),
+      fold(laneExtra ? '06' : '05', '装备与小件选择', r.lane === 'jungle' ? '打野宠物（不买多兰）· 第一次回家 · 成装顺序 · 质变点 · 针对装' : '出门装 · 第一次回家小件 · 成装顺序 · 出完哪件开始强 · 针对装', buildInner),
+      fold(laneExtra ? '07' : '06', r.lane === 'jungle' ? '打野教科书' : (r.duo ? '双人路教科书' : '对线教科书'), tbSub, tbInner),
       fold(laneExtra ? '08' : '07', '英雄档案', '双方质变点 · 装备质变 · 分等级强度 · 连招', `<div class="profiles">${profileHtml(A, aCls, false)}${profileHtml(B, bCls, true)}</div>`)
     ].filter(Boolean).join('');
 
@@ -1069,7 +1164,7 @@
       const A2 = myPair.adc, AS = myPair.sup, B2 = foePair.adc, BS = foePair.sup;
       const rAdc = E.analyze(A2.id, B2.id, 'bot');
       const rSup = E.analyze(AS.id, BS.id, 'support');
-      const mA2 = metaFor(A2.id, 'bot') || metaFor(A2.id, 'bot'), mAS = metaFor(AS.id, 'support');
+      const mA2 = metaFor(A2.id, 'bot'), mAS = metaFor(AS.id, 'support');
       const mB2 = metaFor(B2.id, 'bot'), mBS = metaFor(BS.id, 'support');
       const synMy = synergyBetween(A2.id, AS.id), synFoe = synergyBetween(B2.id, BS.id);
       const SUP_OVR = { Braum: 'enchanter', Taric: 'enchanter', TahmKench: 'enchanter', Morgana: 'enchanter', Rakan: 'engage', Pyke: 'engage', Bard: 'catcher', Senna: 'mage', Seraphine: 'enchanter', Karma: 'mage', Lux: 'mage', Swain: 'mage' };
@@ -1221,13 +1316,13 @@
         <div class="setup-grid setup-grid--duo">
           <div class="duo-setup-col">
             <div class="duo-setup-col-head"><b>我方组合</b><span>${esc(A2.name)}（射手）+ ${esc(AS.name)}（辅助）</span></div>
-            ${setupCard(A2, mA2, false, `我方射手 · ${A2.name}`)}
-            ${setupCard(AS, mAS, false, `我方辅助 · ${AS.name}`)}
+            ${setupCard(A2, mA2, false, `我方射手 · ${A2.name}`, 'bot')}
+            ${setupCard(AS, mAS, false, `我方辅助 · ${AS.name}`, 'support')}
           </div>
           <div class="duo-setup-col">
             <div class="duo-setup-col-head is-foe"><b>对手组合</b><span>${esc(B2.name)}（射手）+ ${esc(BS.name)}（辅助）</span></div>
-            ${setupCard(B2, mB2, true, `对手射手 · ${B2.name}`)}
-            ${setupCard(BS, mBS, true, `对手辅助 · ${BS.name}`)}
+            ${setupCard(B2, mB2, true, `对手射手 · ${B2.name}`, 'bot')}
+            ${setupCard(BS, mBS, true, `对手辅助 · ${BS.name}`, 'support')}
           </div>
         </div>
         <p class="setup-note">说明：符文、技能加点与装备为 OP.GG 当前版本对应位置使用率最高的主流方案；对手辅助的符文决定其先手距离与保护能力，需在加载阶段看清。</p>
