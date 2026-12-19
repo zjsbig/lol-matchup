@@ -101,11 +101,11 @@ main, .topbar, .footer { position: relative; z-index: 1; }
   position: relative;
   min-height: 100vh;
   min-height: 100svh;
-  padding: 92px 24px 56px;
+  padding: 80px 24px 44px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   overflow: hidden;
   background: #04080f;
   border-bottom: 1px solid var(--line-soft);
@@ -128,8 +128,8 @@ main, .topbar, .footer { position: relative; z-index: 1; }
   -webkit-mask-image: linear-gradient(to left, #000 0%, #000 36%, rgba(0,0,0,.78) 58%, rgba(0,0,0,.28) 80%, transparent 100%);
   mask-image: linear-gradient(to left, #000 0%, #000 36%, rgba(0,0,0,.78) 58%, rgba(0,0,0,.28) 80%, transparent 100%);
 }
-.stage-art.is-idle { opacity: .55; filter: saturate(.88) contrast(1.04) brightness(.84); }
-.stage-art.is-picked { opacity: .92; filter: saturate(1.08) contrast(1.06) brightness(.98); }
+.stage-art.is-idle { opacity: .76; filter: saturate(1.02) contrast(1.06) brightness(.94); }
+.stage-art.is-picked { opacity: .94; filter: saturate(1.1) contrast(1.06) brightness(.98); }
 .stage-art.is-tinted-me { box-shadow: inset 180px 0 220px -110px rgba(10, 200, 185, .28), inset 0 -170px 200px -90px rgba(4, 8, 15, .82); }
 .stage-art.is-tinted-foe { box-shadow: inset -180px 0 220px -110px rgba(226, 87, 76, .28), inset 0 -170px 200px -90px rgba(4, 8, 15, .82); }
 @keyframes artBreath {
@@ -142,8 +142,8 @@ main, .topbar, .footer { position: relative; z-index: 1; }
 .stage-vignette {
   position: absolute; inset: 0; z-index: 2; pointer-events: none;
   background:
-    radial-gradient(ellipse 68% 58% at 50% 50%, rgba(4, 8, 15, .58) 0%, rgba(4, 8, 15, .24) 55%, rgba(4, 8, 15, .72) 100%),
-    linear-gradient(180deg, rgba(4, 8, 15, .82) 0%, rgba(4, 8, 15, .22) 20%, transparent 40%, transparent 66%, rgba(4, 8, 15, .76) 88%, #04080f 100%);
+    linear-gradient(180deg, rgba(4, 8, 15, .62) 0%, rgba(4, 8, 15, .08) 12%, transparent 26%, rgba(4, 8, 15, .28) 52%, rgba(4, 8, 15, .82) 76%, #04080f 96%),
+    linear-gradient(90deg, rgba(4, 14, 22, .42) 0%, transparent 16%, transparent 84%, rgba(22, 6, 10, .42) 100%);
 }
 .stage-grain {
   position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: .35;
@@ -152,15 +152,15 @@ main, .topbar, .footer { position: relative; z-index: 1; }
   mask-image: radial-gradient(ellipse 75% 65% at 50% 48%, #000 0%, transparent 100%);
 }
 
-/* 中央对称指挥台容器 */
+/* 中央对称指挥台容器（锚定下半屏，把上半屏开阔视野完整让给双英雄主角） */
 .stage-shell {
   position: relative; z-index: 8;
-  width: min(980px, 100%);
-  display: flex; flex-direction: column; align-items: center; gap: 26px;
+  width: min(960px, 100%);
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
 }
-.stage-head { text-align: center; max-width: 780px; }
-.stage-head h1 { font-family: var(--font-serif); font-weight: 900; font-size: clamp(28px, 3.6vw, 48px); line-height: 1.2; letter-spacing: .04em; margin: 10px 0 8px; color: var(--gold-1); text-shadow: 0 4px 28px rgba(0, 0, 0, .92); }
-.stage-head p { font-size: clamp(12.5px, 1.05vw, 14.5px); color: var(--text-dim); letter-spacing: .05em; text-shadow: 0 2px 12px rgba(0, 0, 0, .95); }
+.stage-head { text-align: center; max-width: 760px; }
+.stage-head h1 { font-family: var(--font-serif); font-weight: 900; font-size: clamp(26px, 3.2vw, 42px); line-height: 1.18; letter-spacing: .04em; margin: 6px 0 6px; color: var(--gold-1); text-shadow: 0 4px 28px rgba(0, 0, 0, .95); }
+.stage-head p { font-size: clamp(12.5px, 1vw, 14px); color: var(--text-dim); letter-spacing: .05em; text-shadow: 0 2px 12px rgba(0, 0, 0, .95); }
 
 /* 绝对对称双槽位：左英雄 — VS — 右英雄 */
 .duel-dock {

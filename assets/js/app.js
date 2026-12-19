@@ -18,12 +18,13 @@
     const box = art.getBoundingClientRect();
     if (!box.width || !box.height) return;
     const coverScale = Math.max(box.width / SPLASH_W, box.height / SPLASH_H);
-    const scale = coverScale * 1.04;
+    const scale = coverScale * 1.08;
     const bgW = SPLASH_W * scale;
     const bgH = SPLASH_H * scale;
-    const tx = side === 'me' ? 0.46 : 0.54;
-    const fy = Math.min(f[1], 0.30);
-    const ty = 0.36;
+    // 主角面部稳稳落在上半屏左右对称黄金区（下方交互控制台绝不遮挡人物主体）
+    const tx = side === 'me' ? 0.45 : 0.55;
+    const fy = Math.max(0.20, Math.min(f[1], 0.38));
+    const ty = 0.28;
     const clampVal = (v, min, max) => Math.max(min, Math.min(max, v));
     const posX = clampVal(tx * box.width - f[0] * bgW, box.width - bgW, 0);
     const posY = clampVal(ty * box.height - fy * bgH, box.height - bgH, 0);
