@@ -9,6 +9,10 @@ window.LOL_RUNES_FALLBACK = (function () {
     conq_sorc:     { ps: '8000', ss: '8200', ids: ['8010', '9111', '9104', '8299', '8275', '8234'], label: '征服者 · 巫术' },
     lt_resolve:    { ps: '8000', ss: '8400', ids: ['8008', '9111', '9104', '8299', '8473', '8451'], label: '致命节奏 · 坚决' },
     lt_insp:       { ps: '8000', ss: '8300', ids: ['8008', '9101', '9104', '8014', '8304', '8345'], label: '致命节奏 · 启迪' },
+    lt_jg:         { ps: '8000', ss: '8300', ids: ['8008', '9111', '9104', '8299', '8304', '8347'], label: '致命节奏 · 启迪（打野）' },
+    conq_jg:       { ps: '8000', ss: '8300', ids: ['8010', '9111', '9104', '8299', '8304', '8347'], label: '征服者 · 启迪（打野）' },
+    hob_jg:        { ps: '8100', ss: '8300', ids: ['9923', '8126', '8140', '8135', '8304', '8410'], label: '丛刃 · 启迪（打野）' },
+    phase_jg:      { ps: '8200', ss: '8300', ids: ['8230', '8275', '8234', '8232', '8304', '8347'], label: '相位猛冲 · 启迪（打野）' },
     pta_insp:      { ps: '8000', ss: '8300', ids: ['8005', '9111', '9104', '8014', '8304', '8345'], label: '强攻 · 启迪' },
     pta_resolve:   { ps: '8000', ss: '8400', ids: ['8005', '9111', '9104', '8299', '8473', '8451'], label: '强攻 · 坚决' },
     fleet_insp:    { ps: '8000', ss: '8300', ids: ['8021', '8009', '9103', '8014', '8304', '8345'], label: '迅捷步法 · 启迪' },
@@ -140,8 +144,51 @@ window.LOL_RUNES_FALLBACK = (function () {
     Senna: 'fleet_insp'
   };
 
+  // 打野专属符文覆盖（严禁把上单不灭之握/爆破套给打野！）
+  const BY_CHAMP_JG = {
+    Jax: 'lt_jg',
+    Chogath: 'hob_jg',
+    Darius: 'phase_jg',
+    Garen: 'conq_jg',
+    Sion: 'phase_jg',
+    Mordekaiser: 'conq_jg',
+    Yorick: 'conq_jg',
+    Poppy: 'phase_jg',
+    DrMundo: 'fleet_insp',
+    Rumble: 'dh_sorc',
+    Brand: 'dh_sorc',
+    Zyra: 'dh_sorc',
+    Morgana: 'dh_sorc',
+    Karthus: 'dh_sorc',
+    Talon: 'elec_prec',
+    Zed: 'conq_jg',
+    Gwen: 'conq_jg',
+    Teemo: 'pta_insp',
+    Sett: 'conq_jg',
+    Nasus: 'fleet_insp',
+    Volibear: 'pta_insp',
+    Udyr: 'conq_jg',
+    Skarner: 'after_insp',
+    Trundle: 'lt_jg'
+  };
+
   function get(champ, lane) {
     if (!champ) return null;
+    if (lane === 'jungle') {
+      if (BY_CHAMP_JG[champ.id] && PRESETS[BY_CHAMP_JG[champ.id]]) {
+        return Object.assign({ _fallback: true }, PRESETS[BY_CHAMP_JG[champ.id]]);
+      }
+      // 若 BY_CHAMP 中配置了纯对线符文（不灭之握/爆破），打野强制切换为野区专属符文
+      const baseKey = BY_CHAMP[champ.id];
+      if (baseKey && !/^grasp_/.test(baseKey) && PRESETS[baseKey]) {
+        return Object.assign({ _fallback: true }, PRESETS[baseKey]);
+      }
+      const cls = champ.cls;
+      if (['tank', 'vanguard', 'catcher'].includes(cls)) return Object.assign({ _fallback: true }, PRESETS.after_insp);
+      if (['assassin', 'burst', 'poke', 'magesup'].includes(cls)) return Object.assign({ _fallback: true }, champ.dmg === 'ap' ? PRESETS.dh_sorc : PRESETS.elec_prec);
+      if (cls === 'marksman') return Object.assign({ _fallback: true }, PRESETS.lt_jg);
+      return Object.assign({ _fallback: true }, PRESETS.conq_jg);
+    }
     if (BY_CHAMP[champ.id] && PRESETS[BY_CHAMP[champ.id]]) {
       return Object.assign({ _fallback: true }, PRESETS[BY_CHAMP[champ.id]]);
     }
@@ -152,13 +199,13 @@ window.LOL_RUNES_FALLBACK = (function () {
     else if (cls === 'burst') key = 'elec_sorc';
     else if (cls === 'poke') key = 'comet_insp';
     else if (cls === 'battle') key = 'conq_resolve';
-    else if (cls === 'tank') key = lane === 'jungle' ? 'after_insp' : 'grasp_insp';
+    else if (cls === 'tank') key = 'grasp_insp';
     else if (cls === 'vanguard') key = 'after_insp';
     else if (cls === 'catcher') key = 'after_insp';
     else if (cls === 'enchanter') key = 'aery_resolve';
     else if (cls === 'magesup') key = 'comet_insp';
     else if (cls === 'juggernaut') key = 'conq_resolve';
-    else if (cls === 'skirmisher') key = lane === 'jungle' ? 'conq_insp' : 'conq_resolve';
+    else if (cls === 'skirmisher') key = 'conq_resolve';
     return Object.assign({ _fallback: true }, PRESETS[key]);
   }
 

@@ -68,7 +68,7 @@
     if (metaLoadPromise) return metaLoadPromise;
     metaLoadPromise = new Promise(resolve => {
       const s = document.createElement('script');
-      s.src = 'assets/js/data/meta.js?v=15';
+      s.src = 'assets/js/data/meta.js?v=17';
       s.onload = () => resolve(window.LOL_META || null);
       s.onerror = () => resolve(null);
       document.body.appendChild(s);
@@ -86,6 +86,20 @@
     if (win == null) return '—';
     if (games != null && games < 100) return `样本不足（${games} 场）`;
     return games != null ? `${pctTxt(win)}（${games} 场）` : pctTxt(win);
+  }
+  function multiSourceLinks(id, lane) {
+    const slug = String(id || '').toLowerCase();
+    const llLane = { top: 'top', jungle: 'jungle', mid: 'middle', bot: 'bottom', support: 'support' }[lane] || 'top';
+    const uggLane = { top: 'top', jungle: 'jungle', mid: 'mid', bot: 'adc', support: 'support' }[lane] || 'top';
+    const mobaLane = { top: 'top', jungle: 'jungle', mid: 'mid', bot: 'adc', support: 'support' }[lane] || 'top';
+    const opggLane = { top: 'top', jungle: 'jungle', mid: 'mid', bot: 'adc', support: 'support' }[lane] || 'top';
+    return `<div class="ms-links">
+      <span>多平台实时查证：</span>
+      <a href="https://lolalytics.com/lol/${slug}/build/?lane=${llLane}" target="_blank" rel="noopener">LoLalytics ↗</a>
+      <a href="https://u.gg/lol/champions/${slug}/build/${uggLane}" target="_blank" rel="noopener">U.GG ↗</a>
+      <a href="https://mobalytics.gg/lol/champions/${slug}/build/${mobaLane}" target="_blank" rel="noopener">Mobalytics ↗</a>
+      <a href="https://www.op.gg/champions/${slug}/build/${opggLane}" target="_blank" rel="noopener">OP.GG ↗</a>
+    </div>`;
   }
   function ddItemIcon(id) { return `https://ddragon.leagueoflegends.com/cdn/${VERSION}/img/item/${id}.png`; }
   function ddSpellIcon(key) { return `https://ddragon.leagueoflegends.com/cdn/${VERSION}/img/spell/${key}.png`; }
@@ -1119,19 +1133,20 @@
         </div>
       </section>`;
 
-    /* ---------- 02 OP.GG 数据对比 ---------- */
+    /* ---------- 02 多源版本数据对比 ---------- */
     const M = getMeta();
     const metaLabel = M ? `${M.region} · ${M.tier} · ${UNIFIED_VER}` : UNIFIED_VER;
     const ogCard = (c, m, isFoe) => {
       const cls = 'og-card' + (isFoe ? ' og-card--foe' : '');
-      if (!m) return `<div class="${cls}">
-        <div class="og-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div><b>${esc(c.name)}</b><span>${esc(r.laneName)} · 暂无该分路 OP.GG 样本</span></div></div>
-        <p class="og-nodata">OP.GG 本版本在${esc(r.laneName)}位置暂无 ${esc(c.name)} 的足够样本；本报告不会拿其他分路的符文/出装冒充，03 配置与结论按${esc(r.laneName)}打法单独推演。</p></div>`;
+      if (!m || m._src) return `<div class="${cls}">
+        <div class="og-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy" ${imgErrAttr}><div><b>${esc(c.name)}</b><span>${esc(r.laneName)} · ${m && m._src ? esc(m._src) + ' 副分路补全' : 'OP.GG 暂无该分路大样本'}</span></div></div>
+        <p class="og-nodata">${m && m._src ? `OP.GG 暂缺 ${esc(c.name)} 的${esc(r.laneName)}榜单排名，下方 03 配置已自动接入 ${esc(m._src)} 主流打法补全；也可直接前往多平台查看实时大数据：` : `OP.GG 在${esc(r.laneName)}位置暂无 ${esc(c.name)} 的足够样本；建议通过下方多平台实时查证（LoLalytics 对冷门/副分路样本最全）：`}</p>
+        ${multiSourceLinks(c.id, r.lane)}</div>`;
       const pos = POS_ZH[m._pos] || '';
       const stat = (label, val) => `<div class="og-stat"><span class="og-stat-k">${label}</span><div class="og-bar"><i style="width:${Math.max(4, Math.min(100, (val || 0) * 100))}%"></i></div><b>${pctTxt(val)}</b></div>`;
       return `<div class="${cls}">
         <div class="og-card-head">
-          <img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy">
+          <img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy" ${imgErrAttr}>
           <div><b>${esc(c.name)}</b><span>${esc(pos)} · 同位置第 <em>${m.rank || '—'}</em> 名</span></div>
           <span class="og-tier og-tier--${m.tier}">${TIER_LABEL[m.tier] || 'T?'}<small>${TIER_DESC[m.tier] || ''}</small></span>
         </div>
@@ -1140,10 +1155,11 @@
           ${stat('登场率', m.pick)}
           ${stat('禁用率', m.ban)}
         </div>
+        ${multiSourceLinks(c.id, r.lane)}
       </div>`;
     };
     const ogSection = `<section class="og-section reveal">
-      <div class="sec-bar"><span class="step-tag">02</span><div><b>OP.GG 版本数据对比</b><span>${esc(metaLabel)} · 仅对比双方在${esc(r.laneName)}位置的梯度、胜率、登场率与禁用率</span></div><span class="og-badge">OP.GG</span></div>
+      <div class="sec-bar"><span class="step-tag">02</span><div><b>多源版本数据对比</b><span>${esc(metaLabel)} · 聚合 OP.GG 榜单与 LoLalytics / U.GG / Mobalytics 副分路实时查证</span></div><span class="og-badge">多源数据</span></div>
       <div class="og-duel">${ogCard(A, mA, false)}${ogCard(B, mB, true)}</div>
     </section>`;
 
@@ -1152,8 +1168,10 @@
       const ln = lane || r.lane;
       const cls = 'setup-card ' + (isFoe ? 'setup-card--foe' : 'setup-card--me');
       const headSpan = m
-        ? `${esc(POS_ZH[m._pos] || '')} · ${TIER_LABEL[m.tier] || ''} · 胜率 ${pctTxt(m.win)}`
-        : `${esc(POS_ZH[META_POS[ln]] || K.lanes[ln] || '')} · 暂无 OP.GG 样本`;
+        ? (m._src
+          ? `${esc(POS_ZH[m._pos] || K.lanes[ln] || '')} · ${esc(m._src)} 综合配置`
+          : `${esc(POS_ZH[m._pos] || '')} · ${TIER_LABEL[m.tier] || ''} · 胜率 ${pctTxt(m.win)}`)
+        : `${esc(POS_ZH[META_POS[ln]] || K.lanes[ln] || '')} · 通用分路参考`;
       const headBase = `<div class="setup-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div><b>${esc(c.name)}</b><span>${headSpan}</span></div><span class="setup-side-tag">${roleTag || (isFoe ? '对线英雄' : '我方英雄')}</span></div>`;
       const buildRunesBlock = (runeData) => {
         if (!runeData) return '';
@@ -1181,13 +1199,16 @@
         const st = laneStartInfo(c, null, ln);
         const rc = laneRecallInfo(c, null, ln);
         const cores = laneCoreItems(c, null, 4);
-        return `<div class="${cls}">${headBase}${buildRunesBlock(fallbackRune)}
-          <div class="setup-sub"><div class="setup-subhead">${ln === 'jungle' ? '打野通用开局（不买多兰）' : '画像推荐配置'} · 该分路 OP.GG 样本不足</div>
-            <div class="setup-line"><span class="setup-k">召唤师技能</span><span class="setup-v">${esc(sum)}</span></div>
+        const sumKeys = ln === 'jungle' ? ['SummonerFlash', 'SummonerSmite'] : (ln === 'bot' ? ['SummonerFlash', 'SummonerBarrier'] : (ln === 'support' ? ['SummonerFlash', 'SummonerDot'] : ['SummonerFlash', 'SummonerTeleport']));
+        const fbSpells = `<div class="setup-sub"><div class="setup-subhead">召唤师技能 <small>分路常规参考</small></div>
+          <div class="spell-line"><div class="spell-chips">${sumKeys.map(k => `<span class="spell-chip"><img src="${ddSpellIcon(k)}" alt="${esc(spellName(k))}" loading="lazy" ${imgErrAttr}><b>${esc(spellName(k))}</b></span>`).join('')}</div><span class="rate">${esc(sum)}</span></div></div>`;
+        return `<div class="${cls}">${headBase}${buildRunesBlock(fallbackRune)}${fbSpells}
+          <div class="setup-sub"><div class="setup-subhead">${ln === 'jungle' ? '打野通用开局（不买多兰）' : '画像推荐配置'} · 多平台实时查证</div>
             <div class="setup-line"><span class="setup-k">出门装</span><span class="setup-v">${esc(st.n)}</span></div>
             <div class="setup-line"><span class="setup-k">第一次回家</span><span class="setup-v">${esc(rc.n)}</span></div>
             <div class="setup-line"><span class="setup-k">核心装参考</span><span class="setup-v">${esc(c.core || cores.join(' → '))}</span></div>
             <div class="setup-line"><span class="setup-k">核心连招</span><span class="setup-v">${esc(c.combo || '—')}</span></div>
+            ${multiSourceLinks(c.id, ln)}
           </div></div>`;
       }
       const runesHtml = buildRunesBlock(m.rune || fallbackRune);
@@ -1213,17 +1234,17 @@
         ${m.core && m.core[0] ? itemRow('核心三件套', m.core[0], `登场率 ${pctTxt(m.core[0].pick)} · 胜率 ${safeWinTxt(m.core[0].win, m.core[0].games)}`) : ''}
         ${fourthIds.length ? `<div class="item-line"><span class="item-k">第四件备选</span><div class="item-icons">${fourthIds.map(id => itemChip(id)).join('')}</div></div>` : ''}
       </div>` : '';
-      return `<div class="${cls}">${headBase}${runesHtml}${spellsHtml}${skillHtml}${buildHtml}</div>`;
+      return `<div class="${cls}">${headBase}${runesHtml}${spellsHtml}${skillHtml}${buildHtml}${multiSourceLinks(c.id, ln)}</div>`;
     };
     const adjHtml = (r.adjustments && r.adjustments.length) ? `
       <div class="adj-box">
-        <div class="adj-head"><b>✦ 本局针对性微调（打 ${esc(B.name)} 必看）</b><span>下方 OP.GG 是全局通用方案；针对本局对手（${esc(B.name)} · ${DMG_TEXT[B.dmg]}伤害），优先按以下微调：</span></div>
+        <div class="adj-head"><b>✦ 本局针对性微调（打 ${esc(B.name)} 必看）</b><span>下方配置为全局主流方案；针对本局对手（${esc(B.name)} · ${DMG_TEXT[B.dmg]}伤害），优先按以下微调：</span></div>
         <div class="adj-grid">
           ${r.adjustments.map(x => `<div class="adj-card adj-card--${x.priority || 'mid'}"><span class="adj-tag">${esc(x.tag)}</span><b>${esc(x.title)}</b><p>${esc(x.why)}</p></div>`).join('')}
         </div>
       </div>` : '';
     const setupSection = `<section class="setup reveal">
-      <div class="sec-bar"><span class="step-tag">03</span><div><b>本局配置 · 通用照抄 + 对位微调</b><span>先看本局针对性微调，再照抄双方同分路主流符文、召唤师技能、加点与出装</span></div><span class="og-badge">OP.GG</span></div>
+      <div class="sec-bar"><span class="step-tag">03</span><div><b>本局配置 · 多源聚合 + 对位微调</b><span>结合 OP.GG 主流分路与 LoLalytics / U.GG / Mobalytics 副分路补全，先看针对微调再照抄</span></div><span class="og-badge">多源配置</span></div>
       ${adjHtml}
       <div class="setup-grid">${setupCard(A, mA, false, null, r.lane)}${setupCard(B, mB, true, null, r.lane)}</div>
       <p class="setup-note">说明：技能加点、召唤师技能与装备来自 OP.GG 当前版本${esc(r.laneName)}位置统计（样本低于 100 场的组合已标注“样本不足”）；符文为站内主流推荐模板（非 OP.GG 实时样本）；若某英雄在该分路样本不足，会显示${esc(r.laneName)}通用参考。</p>
