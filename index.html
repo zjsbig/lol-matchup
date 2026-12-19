@@ -11,7 +11,7 @@
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
   <link rel="preconnect" href="https://ddragon.leagueoflegends.com" crossorigin>
-  <link rel="stylesheet" href="assets/css/style.css?v=13">
+  <link rel="stylesheet" href="assets/css/style.css?v=14">
 </head>
 <body>
   <header class="topbar" id="topbar">
@@ -105,10 +105,9 @@
           </article>
         </div>
 
-        <!-- 分路选择 + 双人路搭档条 -->
+        <!-- 分路选择 + 双人路搭档条 + 带头像的热门速查 -->
         <div class="stage-controls">
           <div class="lane-bar" id="lane-bar">
-            <span class="lane-bar-label" id="lane-bar-label">对位分路</span>
             <div class="lane-bar-opts" id="lane-opts"></div>
           </div>
 
@@ -125,16 +124,16 @@
           </div>
 
           <div class="quick-presets" id="quick-presets" aria-label="热门经典对位一键速查">
-            <span class="qp-label">热门速查</span>
-            <button type="button" class="qp-chip" data-preset="top:Darius:Garen">诺手 vs 盖伦</button>
-            <button type="button" class="qp-chip" data-preset="mid:Yasuo:Zed">亚索 vs 劫</button>
-            <button type="button" class="qp-chip" data-preset="top:Teemo:Darius">提莫 vs 诺手</button>
-            <button type="button" class="qp-chip" data-preset="bot:Jhin:Kaisa">烬 vs 卡莎</button>
-            <button type="button" class="qp-chip" data-preset="mid:Ahri:Akali">阿狸 vs 阿卡丽</button>
+            <span class="qp-label">热门对位</span>
+            <button type="button" class="qp-chip" data-preset="top:Darius:Garen"><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Darius.png" alt="" loading="lazy"><span>诺手 <i>vs</i> 盖伦</span><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Garen.png" alt="" loading="lazy"></button>
+            <button type="button" class="qp-chip" data-preset="mid:Yasuo:Zed"><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Yasuo.png" alt="" loading="lazy"><span>亚索 <i>vs</i> 劫</span><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Zed.png" alt="" loading="lazy"></button>
+            <button type="button" class="qp-chip" data-preset="top:Teemo:Darius"><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Teemo.png" alt="" loading="lazy"><span>提莫 <i>vs</i> 诺手</span><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Darius.png" alt="" loading="lazy"></button>
+            <button type="button" class="qp-chip" data-preset="bot:Jhin:Kaisa"><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Jhin.png" alt="" loading="lazy"><span>烬 <i>vs</i> 卡莎</span><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Kaisa.png" alt="" loading="lazy"></button>
+            <button type="button" class="qp-chip" data-preset="mid:Ahri:Akali"><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Ahri.png" alt="" loading="lazy"><span>阿狸 <i>vs</i> 阿卡丽</span><img src="https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Akali.png" alt="" loading="lazy"></button>
           </div>
 
           <div class="stage-status" id="stage-status">
-            <span class="status-dot"></span><span id="status-text">点击上方左右槽位选择双方英雄，或直接点热门速查</span>
+            <span class="status-dot"></span><span id="status-text">点击上方左右槽位选择双方英雄，或直接点热门对位</span>
           </div>
         </div>
       </div>
@@ -235,6 +234,6 @@
   <script defer src="assets/js/data/runes_fallback.js?v=13"></script>
   <script defer src="assets/js/data/focal.js?v=13"></script>
   <script defer src="assets/js/engine.js?v=13"></script>
-  <script defer src="assets/js/app.js?v=13"></script>
+  <script defer src="assets/js/app.js?v=14"></script>
 </body>
 </html>

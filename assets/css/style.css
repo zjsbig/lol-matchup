@@ -99,8 +99,9 @@ main, .topbar, .footer { position: relative; z-index: 1; }
 /* ---------------- 满屏对位舞台（国际电竞大站级：无缝双原画融合 + 居中对称指挥台） ---------------- */
 .stage {
   position: relative;
-  min-height: min(860px, 100svh);
-  padding: 96px 24px 56px;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 92px 24px 56px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -171,12 +172,12 @@ main, .topbar, .footer { position: relative; z-index: 1; }
 }
 .duel-slot {
   position: relative;
-  min-height: 122px;
+  min-height: 118px;
   padding: 18px 22px;
   border-radius: 10px;
-  background: linear-gradient(135deg, rgba(8, 16, 30, .88), rgba(5, 11, 20, .80));
+  background: linear-gradient(135deg, rgba(10, 20, 38, .72), rgba(5, 11, 22, .62));
   border: 1px solid rgba(200, 170, 110, .28);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, .46);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 14px 36px rgba(0, 0, 0, .42);
   cursor: pointer; outline: none;
   transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease, background .18s ease;
 }
@@ -253,22 +254,28 @@ main, .topbar, .footer { position: relative; z-index: 1; }
 .vs-btn svg { width: 12px; height: 12px; }
 .vs-btn:hover { border-color: var(--gold-2); background: rgba(200, 170, 110, .18); }
 
-/* 舞台下方控制区：自然流式对齐，绝不重叠 */
-.stage-controls { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.stage-controls .lane-bar { position: static; transform: none; left: auto; bottom: auto; max-width: 100%; }
+/* 舞台下方控制区：极简无冗框，呼吸感拉满 */
+.stage-controls { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.stage-controls .lane-bar { position: static; transform: none; left: auto; bottom: auto; max-width: 100%; background: transparent; border: none; box-shadow: none; padding: 0; }
+.stage-controls .lane-bar-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.stage-controls .lane-chip { padding: 6px 14px; font-size: 12px; background: rgba(7, 15, 28, .72); border: 1px solid rgba(200, 170, 110, .24); }
+.stage-controls .lane-chip.active { background: linear-gradient(180deg, rgba(200, 170, 110, .28), rgba(200, 170, 110, .14)); border-color: var(--gold-2); color: var(--gold-1); }
 .stage-controls .duo-bar { position: static; transform: none; left: auto; bottom: auto; max-width: 100%; }
-.quick-presets { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; }
+.quick-presets { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .quick-presets[hidden] { display: none; }
 .qp-label { font-size: 11.5px; color: var(--gold-3); letter-spacing: .08em; margin-right: 2px; }
-.qp-chip { padding: 4px 12px; font-size: 12px; color: var(--text-dim); background: rgba(8, 16, 30, .72); border: 1px solid var(--line-soft); border-radius: 999px; cursor: pointer; transition: all .18s; }
-.qp-chip:hover { color: var(--gold-1); border-color: var(--gold-2); background: rgba(200, 170, 110, .16); transform: translateY(-1px); }
+.qp-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 8px; font-size: 12px; color: var(--text); background: rgba(8, 16, 30, .78); border: 1px solid rgba(200, 170, 110, .24); border-radius: 999px; cursor: pointer; transition: all .18s; }
+.qp-chip img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(200, 170, 110, .45); flex-shrink: 0; }
+.qp-chip i { font-style: normal; color: var(--gold-3); font-size: 10.5px; margin: 0 2px; }
+.qp-chip:hover { color: var(--gold-1); border-color: var(--gold-2); background: rgba(200, 170, 110, .18); transform: translateY(-1px); }
 .stage-status { position: static; transform: none; bottom: auto; left: auto; display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; font-size: 12px; letter-spacing: .04em; color: var(--text-dim); background: rgba(4, 9, 17, .88); border: 1px solid var(--line-soft); border-radius: 999px; max-width: 100%; text-align: center; }
+.stage-status[hidden] { display: none; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold-3); box-shadow: 0 0 0 3px rgba(200, 170, 110, .18); flex-shrink: 0; }
 .stage-status.ready .status-dot { background: var(--teal); box-shadow: 0 0 0 3px rgba(10, 200, 185, .22), 0 0 12px var(--teal); }
-.stage-scroll { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 8; pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; letter-spacing: .16em; color: var(--gold-3); transition: color .25s; }
-.stage-scroll svg { width: 15px; height: 15px; animation: bob 1.8s ease-in-out infinite; }
-.stage-scroll:hover { color: var(--gold-1); }
-@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+.stage-scroll { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 8; pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; padding: 7px 18px; border-radius: 999px; background: rgba(200, 170, 110, .14); border: 1px solid rgba(200, 170, 110, .45); font-size: 12px; letter-spacing: .12em; color: var(--gold-1); transition: all .22s; }
+.stage:not(.is-duel) .stage-scroll { display: none; }
+.stage-scroll svg { width: 15px; height: 15px; }
+.stage-scroll:hover { background: rgba(200, 170, 110, .26); border-color: var(--gold-1); }
 .side-info.lv-mini { display: flex; flex-direction: column; gap: 3px; margin-top: 0; }
 .side-lvline { display: none; }
 

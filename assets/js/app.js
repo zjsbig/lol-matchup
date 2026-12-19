@@ -18,14 +18,15 @@
     const box = art.getBoundingClientRect();
     if (!box.width || !box.height) return;
     const coverScale = Math.max(box.width / SPLASH_W, box.height / SPLASH_H);
-    const scale = coverScale * 1.06;
+    const scale = coverScale * 1.04;
     const bgW = SPLASH_W * scale;
     const bgH = SPLASH_H * scale;
-    const tx = side === 'me' ? 0.42 : 0.58;
-    const ty = 0.34;
+    const tx = side === 'me' ? 0.46 : 0.54;
+    const fy = Math.min(f[1], 0.30);
+    const ty = 0.36;
     const clampVal = (v, min, max) => Math.max(min, Math.min(max, v));
     const posX = clampVal(tx * box.width - f[0] * bgW, box.width - bgW, 0);
-    const posY = clampVal(ty * box.height - f[1] * bgH, box.height - bgH, 0);
+    const posY = clampVal(ty * box.height - fy * bgH, box.height - bgH, 0);
     art.style.backgroundSize = `${bgW.toFixed(1)}px ${bgH.toFixed(1)}px`;
     art.style.backgroundPosition = `${posX.toFixed(1)}px ${posY.toFixed(1)}px`;
   }
@@ -362,6 +363,8 @@
     if (presetsEl) presetsEl.hidden = !!(state.me && state.foe);
 
     const statusBox = $('#stage-status');
+    // 未选任何英雄时保持极简首屏，不堆砌多余说明条
+    if (statusBox) statusBox.hidden = !(state.me || state.foe);
     const statusText = $('#status-text');
     const laneBar = $('#lane-bar'), laneOpts = $('#lane-opts');
     const activeLane = state.laneOverride || (r ? r.lane : null);
