@@ -101,6 +101,28 @@
       <a href="https://www.op.gg/champions/${slug}/build/${opggLane}" target="_blank" rel="noopener">OP.GG ↗</a>
     </div>`;
   }
+  function counterSourceLinks(id, lane) {
+    const slug = String(id || '').toLowerCase();
+    const llLane = { top: 'top', jungle: 'jungle', mid: 'middle', bot: 'bottom', support: 'support' }[lane] || 'top';
+    const uggLane = { top: 'top', jungle: 'jungle', mid: 'mid', bot: 'adc', support: 'support' }[lane] || 'top';
+    return `<div class="ms-links">
+      <span>克制专页：</span>
+      <a href="https://lolalytics.com/lol/${slug}/counters/?lane=${llLane}" target="_blank" rel="noopener">LoLalytics ↗</a>
+      <a href="https://u.gg/lol/champions/${slug}/counter?role=${uggLane}" target="_blank" rel="noopener">U.GG ↗</a>
+      <a href="https://mobalytics.gg/lol/champions/${slug}/counters" target="_blank" rel="noopener">Mobalytics ↗</a>
+    </div>`;
+  }
+  function fallbackCounters(champ, lane, wantWeak) {
+    if (!champ) return [];
+    const pool = E.champions.filter(c => c.id !== champ.id && c.lanes.includes(lane));
+    const scored = pool.map(other => {
+      const rr = E.analyze(champ.id, other.id, lane);
+      return { id: other.id, score: rr ? rr.overallRaw : 0, _theory: true };
+    });
+    // wantWeak=true 找克制 champ 的（champ 的 score 越低越被克制）；wantWeak=false 找 champ 好打的（score 越高越好打）
+    scored.sort((a, b) => wantWeak ? (a.score - b.score) : (b.score - a.score));
+    return scored.slice(0, 5);
+  }
   function ddItemIcon(id) { return `https://ddragon.leagueoflegends.com/cdn/${VERSION}/img/item/${id}.png`; }
   function ddSpellIcon(key) { return `https://ddragon.leagueoflegends.com/cdn/${VERSION}/img/spell/${key}.png`; }
   function ddRuneIcon(path) { return `https://ddragon.leagueoflegends.com/cdn/img/${path}`; }
@@ -1267,35 +1289,38 @@
         ? `<div class="og-direct ${directA.win >= 0.5 ? 'is-good' : 'is-bad'}"><b>直接对位统计</b><span>OP.GG 统计：${esc(A.name)} 对 ${esc(B.name)} 的对位胜率为 <strong>${pctTxt(directA.win)}</strong>（样本 ${directA.games} 场）→ ${directA.win >= 0.5 ? `${esc(A.name)} 统计占优` : `${esc(B.name)} 统计占优，建议稳健发育配合打野`}</span></div>`
         : `<div class="og-direct og-direct--none"><b>直接对位样本不足</b><span>OP.GG 当前仅收录 ${directA.games || '少量'} 场 ${esc(A.name)} 对 ${esc(B.name)} 对局（低于 100 场统计门槛），不展示百分比胜率，请参考 01 对位倾向与下方克制链。</span></div>`)
       : `<div class="og-direct og-direct--none"><b>直接对位统计</b><span>OP.GG 当前分路暂未收录这两位英雄的直接对位样本，可参考 01 速览定性倾向与下方双方克制链。</span></div>`;
-    const counterCard = (title, sub, list, mode) => {
-      const items = (list || []).slice(0, 5);
+    const counterCard = (title, sub, list, mode, targetChamp, wantWeak) => {
+      const hasReal = !!(list && list.length);
+      const items = (hasReal ? list : fallbackCounters(targetChamp, r.lane, wantWeak)).slice(0, 5);
       const good = mode === 'beat-foe' || mode === 'good-me';
       const rateLabel = mode === 'foe-good' ? `${esc(B.name)} 胜率` : (mode === 'beat-foe' ? `${esc(B.name)} 胜率` : `${esc(A.name)} 胜率`);
       return `<div class="og-counter-card og-counter-card--${mode}">
-        <div class="og-counter-head"><b>${title}</b><span>${sub}</span></div>
+        <div class="og-counter-head"><b>${title}</b><span>${hasReal ? sub : `${sub}（当前分路暂无统计样本，以下按同分路机制克制自动推演）`}</span></div>
         ${items.length ? items.map(x => {
           const ch = E.champMap[x.id];
           if (!ch) return '';
+          const rateHtml = x._theory
+            ? `<span class="og-counter-rate ${good ? 'is-good' : 'is-bad'}"><small>机制推演</small>${wantWeak ? '机制克制' : '机制占优'}</span>`
+            : `<span class="og-counter-rate ${good ? 'is-good' : 'is-bad'}"><small>${rateLabel}${x.games ? ' · ' + x.games + '场' : ''}</small>${x.games != null && x.games < 100 ? '样本不足' : pctTxt(x.win)}</span>`;
           return `<div class="og-counter-item">
-            <img src="${iconUrl(ch.id)}" alt="${esc(ch.name)}" loading="lazy" onerror="this.style.display='none'">
+            <img src="${iconUrl(ch.id)}" alt="${esc(ch.name)}" loading="lazy" ${imgErrAttr}>
             <div class="og-counter-info"><b>${esc(ch.name)}</b><span>${esc(ch.title)}</span></div>
-            <span class="og-counter-rate ${good ? 'is-good' : 'is-bad'}"><small>${rateLabel}</small>${pctTxt(x.win)}</span>
+            ${rateHtml}
             ${mode === 'beat-foe' ? `<button class="og-use" type="button" data-use-counter="${ch.id}">换我打</button>` : ''}
           </div>`;
-        }).join('') : '<p class="og-nodata">当前分路样本不足，暂无该方向的对位数据。</p>'}
+        }).join('') : '<p class="og-nodata">当前分路暂无可用推荐。</p>'}
+        ${counterSourceLinks(targetChamp.id, r.lane)}
       </div>`;
     };
     const counterSection = `<section class="og-counters reveal">
-      <div class="sec-bar"><span class="step-tag">04</span><div><b>Counter 对位 · 克制关系与换人建议</b><span>仅使用 OP.GG ${esc(r.laneName)}位置同分路对位统计（${esc(metaLabel)}）· 可直接点击「换我打」切换我方英雄</span></div><span class="og-badge">OP.GG</span></div>
+      <div class="sec-bar"><span class="step-tag">04</span><div><b>Counter 对位 · 多源克制关系与换人建议</b><span>优先展示同分路统计（${esc(metaLabel)}），无样本自动切换机制推演，并支持直达 LoLalytics / U.GG / Mobalytics</span></div><span class="og-badge">多源 Counter</span></div>
       ${directHtml}
-      ${(!mA && !mB)
-        ? `<div class="og-direct og-direct--none"><b>同分路克制样本不足</b><span>OP.GG 本版本在${esc(r.laneName)}位置暂无 ${esc(A.name)} 与 ${esc(B.name)} 的足够样本，无法给出同分路克制链；这里不会用其他分路的数据替代，请以 01 速览、03 分路配置与深度教科书为准。</span></div>`
-        : `<div class="og-counter-grid">
-          ${counterCard(`克制 ${esc(B.name)} 的英雄`, `${esc(B.name)} 对位胜率越低越适合应对；点击「换我打」立即切换`, mB && mB.weak, 'beat-foe')}
-          ${counterCard(`${esc(A.name)} 需要避开的克星`, `这些英雄对位 ${esc(A.name)} 时占优，遇到要稳线或换人`, mA && mA.weak, 'avoid-me')}
-          ${counterCard(`${esc(A.name)} 好打的对手`, `${esc(A.name)} 对位这些英雄时胜率更高`, mA && mA.strong, 'good-me')}
-          ${counterCard(`${esc(B.name)} 好打的英雄`, `${esc(B.name)} 对位这些英雄时占优，需留意对面换人与阵容搭配`, mB && mB.strong, 'foe-good')}
-        </div>`}
+      <div class="og-counter-grid">
+        ${counterCard(`克制 ${esc(B.name)} 的英雄`, `${esc(B.name)} 对位劣势明显的英雄，点击「换我打」立即切换`, mB && mB.weak, 'beat-foe', B, true)}
+        ${counterCard(`${esc(A.name)} 需要避开的克星`, `这些英雄对位 ${esc(A.name)} 时占优，遇到建议稳线或换人`, mA && mA.weak, 'avoid-me', A, true)}
+        ${counterCard(`${esc(A.name)} 好打的对手`, `${esc(A.name)} 对位这些英雄时更具主动权`, mA && mA.strong, 'good-me', A, false)}
+        ${counterCard(`${esc(B.name)} 好打的英雄`, `${esc(B.name)} 对位这些英雄时占优，需留意敌方阵容搭配`, mB && mB.strong, 'foe-good', B, false)}
+      </div>
     </section>`;
 
     /* ---------- 深度教科书（折叠区） ---------- */
@@ -1611,7 +1636,7 @@
       const synAdcPartners = (mA2 && mA2.synergy && mA2.synergy.with) || [];
       const synSupPartners = (mAS && mAS.synergy && mAS.synergy.with) || [];
       const duoCounterSection = `<section class="og-counters reveal">
-        <div class="sec-bar"><span class="step-tag">04</span><div><b>Counter 2v2 对位 · 克制链与换人建议</b><span>数据来自 OP.GG 同分路对位与双人组统计（${esc(metaLabel2)}）· 可点击按钮直接更换我方射手/辅助</span></div><span class="og-badge">OP.GG</span></div>
+        <div class="sec-bar"><span class="step-tag">04</span><div><b>Counter 2v2 对位 · 多源克制链与换人建议</b><span>聚合 OP.GG 同分路对位统计与 LoLalytics / U.GG / Mobalytics 专页查证（${esc(metaLabel2)}）· 可直接更换我方射手或辅助</span></div><span class="og-badge">多源 Counter</span></div>
         ${directRow2('射手对位', A2, B2, dAdc)}
         ${directRow2('辅助对位', AS, BS, dSup)}
         <div class="og-counter-grid">
