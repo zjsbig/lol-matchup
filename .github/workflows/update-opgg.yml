@@ -2,9 +2,9 @@ name: 自动更新 OP.GG 英雄数据
 
 on:
   schedule:
-    # 每天两次：北京时间 10:00 与 22:00 同步 OP.GG 英雄数据
-    - cron: '0 2 * * *'
-    - cron: '0 14 * * *'
+    # 每 6 小时同步一次（北京时间 02:00 / 08:00 / 14:00 / 20:00）
+    # 新版本落地时 update-patch.yml 还会立刻触发本工作流
+    - cron: '0 */6 * * *'
   workflow_dispatch:
   push:
     branches: [main]
