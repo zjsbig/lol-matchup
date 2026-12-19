@@ -239,18 +239,36 @@ async function main() {
   const champBlocks = blocks.filter(b => b.id);
   const otherBlocks = blocks.filter(b => !b.id);
 
+  const othersOut = otherBlocks.map(b => ({
+    name: b.en, nameZh: OTHER_ZH[b.en] || b.en, dir: b.dir,
+    changes: b.changes.map(c => ({ ability: c.ability, abilityZh: translateAbility(c.ability), text: c.text, textZh: translateChange(c.ability, c.text), dir: c.dir }))
+  }));
+  // 若版本号、补丁改动与上一版完全一致，不刷新 generatedAt，避免每天无意义提交
+  const prevFile = path.join(DATA_DIR, 'patch.js');
+  let prevOut = null;
+  try {
+    const psrc = fs.readFileSync(prevFile, 'utf8');
+    const pm = psrc.match(/window\.LOL_PATCH\s*=\s*(\{[\s\S]*\});/);
+    if (pm) prevOut = JSON.parse(pm[1]);
+  } catch (e) { prevOut = null; }
+  const coreNow = JSON.stringify({
+    patch: patch.patchName, ddragon: dd.latest, source: patch.url,
+    champions: champBlocks, others: othersOut
+  });
+  const corePrev = prevOut ? JSON.stringify({
+    patch: prevOut.patch, ddragon: prevOut.ddragon, source: prevOut.source,
+    champions: prevOut.champions, others: prevOut.others
+  }) : null;
+  const unchanged = !!(corePrev && coreNow === corePrev && prevOut && prevOut.generatedAt);
   const out = {
-    generatedAt: new Date().toISOString(),
+    generatedAt: unchanged ? prevOut.generatedAt : new Date().toISOString(),
     patch: patch.patchName,
     ddragon: dd.latest,
     source: patch.url,
     ddragonChanged: champs.prevVersion !== champs.version,
     statChanges: champs.statChanges,
     champions: champBlocks,
-    others: otherBlocks.map(b => ({
-      name: b.en, nameZh: OTHER_ZH[b.en] || b.en, dir: b.dir,
-      changes: b.changes.map(c => ({ ability: c.ability, abilityZh: translateAbility(c.ability), text: c.text, textZh: translateChange(c.ability, c.text), dir: c.dir }))
-    }))
+    others: othersOut
   };
   const js = `/* 版本速报：由 scripts/update-patch.js 自动抓取官网 Patch Notes 生成，请勿手动修改 */\nwindow.LOL_PATCH = ${JSON.stringify(out)};\n`;
   fs.writeFileSync(path.join(DATA_DIR, 'patch.js'), js, 'utf8');
@@ -260,7 +278,7 @@ async function main() {
     championCount: champBlocks.length, otherCount: otherBlocks.length
   }, null, 2), 'utf8');
 
-  console.log(`[update] patch ${patch.patchName} | ddragon ${dd.latest} (prev ${champs.prevVersion}) | champions ${champBlocks.length} | others ${otherBlocks.length}`);
+  console.log(`[update] patch ${patch.patchName} | ddragon ${dd.latest} (prev ${champs.prevVersion}) | champions ${champBlocks.length} | others ${otherBlocks.length} | unchanged ${unchanged}`);
   champBlocks.forEach(b => console.log(`  ${b.dir.padEnd(6)} ${b.nameZh} (${b.en}) ×${b.changes.length}`));
   otherBlocks.forEach(b => console.log(`  ${b.dir.padEnd(6)} [item/other] ${b.en} ×${b.changes.length}`));
 }

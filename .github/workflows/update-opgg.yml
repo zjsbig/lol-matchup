@@ -2,20 +2,27 @@ name: 自动更新 OP.GG 英雄数据
 
 on:
   schedule:
-    # 每天 02:00 UTC（北京时间 10:00）同步 OP.GG 英雄数据
+    # 每天两次：北京时间 10:00 与 22:00 同步 OP.GG 英雄数据
     - cron: '0 2 * * *'
+    - cron: '0 14 * * *'
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - 'scripts/fetch-opgg.py'
+      - '.github/workflows/update-opgg.yml'
 
 permissions:
   contents: write
 
+concurrency:
+  group: opgg-update
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: 检出仓库
         uses: actions/checkout@v4
@@ -28,7 +35,7 @@ jobs:
       - name: 安装解析依赖
         run: pip install beautifulsoup4 lxml
 
-      - name: 抓取 OP.GG 英雄数据（梯度/符文/加点/出装/克制关系）
+      - name: 抓取 OP.GG 英雄数据（梯度/符文/加点/出装/克制/双人组搭配）
         run: python scripts/fetch-opgg.py
 
       - name: 提交更新

@@ -19,8 +19,10 @@ os.makedirs(CACHE, exist_ok=True)
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
 REGION = 'global'
 TIER = 'emerald_plus'
+# 每次运行自动从 Data Dragon 取最新版本号；抓不到时才退回上次已知版本
 PATCH = '16.24'
 DD = '16.24.1'
+CACHE_TAG = PATCH
 POSITIONS = [('top', 'top'), ('jungle', 'jungle'), ('mid', 'mid'), ('adc', 'bot'), ('support', 'support')]
 
 STAT_SHARDS = {
@@ -29,9 +31,30 @@ STAT_SHARDS = {
 }
 
 
+def detect_versions():
+    """从 Data Dragon 读取最新游戏版本，保证物品/符文中文名与版本号跟游戏同步。"""
+    global DD, PATCH, CACHE_TAG
+    try:
+        req = urllib.request.Request('https://ddragon.leagueoflegends.com/api/versions.json',
+                                     headers={'User-Agent': UA})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            versions = json.loads(r.read().decode('utf-8'))
+        latest = str(versions[0])
+        parts = latest.split('.')
+        if len(parts) >= 2:
+            DD = latest
+            PATCH = parts[0] + '.' + parts[1]
+            CACHE_TAG = PATCH
+            print(f'[version] ddragon {DD} / patch {PATCH}', flush=True)
+            return
+    except Exception as e:
+        print(f'[version] 读取 Data Dragon 版本失败，沿用 {DD}：{e}', flush=True)
+    CACHE_TAG = PATCH
+
+
 def http_get(url, cache_name=None, tries=3):
     if cache_name:
-        fp = os.path.join(CACHE, cache_name)
+        fp = os.path.join(CACHE, CACHE_TAG + '_' + cache_name)
         if os.path.exists(fp) and os.path.getsize(fp) > 20000:
             return open(fp, encoding='utf-8', errors='ignore').read()
     last = None
@@ -374,6 +397,7 @@ def fetch_one(row):
 
 
 def main():
+    detect_versions()
     dd = load_ddragon()
     valid_ids = load_champion_ids()
     print(f'[ddragon] items {len(dd["items"])} spells {len(dd["spells"])} runes {len(dd["runes"])} styles {len(dd["styles"])} | 本站英雄 {len(valid_ids)}')

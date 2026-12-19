@@ -2,20 +2,28 @@ name: 自动更新版本数据
 
 on:
   schedule:
-    # 每天 00:30 UTC（北京时间 08:30）自动检查新版本
-    - cron: '30 0 * * *'
+    # 每 3 小时检查一次新版（北京时间 02:30 / 05:30 / 08:30 / 11:30 …）
+    - cron: '30 */3 * * *'
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - 'scripts/update-patch.js'
+      - 'scripts/patch-zh.js'
+      - '.github/workflows/update-patch.yml'
 
 permissions:
   contents: write
+  actions: write
+
+concurrency:
+  group: patch-update
+  cancel-in-progress: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: 检出仓库
         uses: actions/checkout@v4
@@ -29,6 +37,7 @@ jobs:
         run: node scripts/update-patch.js
 
       - name: 提交更新
+        id: commit
         run: |
           git config user.name "lane-lab-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -38,4 +47,12 @@ jobs:
           else
             git commit -m "chore: 自动更新版本数据 $(date -u +%Y-%m-%d)"
             git push
+            echo "changed=1" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: 新版本落地后立即同步 OP.GG 数据
+        if: steps.commit.outputs.changed == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run update-opgg.yml --ref main || echo "排队触发失败，将由定时任务在下一轮同步"
