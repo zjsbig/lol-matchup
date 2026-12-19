@@ -10,7 +10,7 @@
   <meta property="og:description" content="1 级谁强、2 级谁强、3 级谁强、6 级谁强、出完哪件装备开始强——一页写明白。">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
-  <link rel="stylesheet" href="assets/css/style.css?v=8">
+  <link rel="stylesheet" href="assets/css/style.css?v=9">
 </head>
 <body>
   <canvas id="embers" aria-hidden="true"></canvas>
@@ -163,13 +163,13 @@
           <div class="eyebrow"><i></i>英雄大全<i></i></div>
           <h2>全部 <span class="gold-text" id="codex-total">173</span> 位英雄，<span class="gold-text">分类检索</span></h2>
         </div>
-        <p class="sec-desc">按分路、职业原型筛选，支持中文名 / 称号 / 英文 ID 搜索；点开任意英雄可看等级强度、质变点、出装路线与对线技巧。</p>
+        <p class="sec-desc">按分路、职业原型筛选，支持中文名 / 国服外号 / 拼音缩写 / 英文 ID 搜索；点开任意英雄可看等级强度、质变点、出装路线与对线技巧。</p>
       </div>
 
       <div class="codex-tools">
         <div class="search-box">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <input type="search" id="codex-search" placeholder="搜索英雄：亚索 / 疾风剑豪 / Yasuo / 刺客 / 上单…" autocomplete="off" spellcheck="false">
+          <input type="search" id="codex-search" placeholder="支持外号/缩写：诺手 / 武器 / 大虫子 / 亚索 / Yasuo…" autocomplete="off" spellcheck="false">
           <button class="search-clear" id="codex-clear" type="button" aria-label="清空搜索" hidden>×</button>
         </div>
         <div class="codex-sort" id="codex-sort" role="group" aria-label="排序方式">
@@ -196,6 +196,8 @@
     <p class="footer-links">
       <a href="https://github.com/zjsbig/lol-matchup" target="_blank" rel="noopener">GitHub 仓库</a>
       <span>·</span>
+      <a href="https://github.com/zjsbig/lol-matchup/issues/new?title=%5B%E5%AF%B9%E4%BD%8D%E7%BA%A0%E9%94%99%5D+" target="_blank" rel="noopener">纠错 / 贡献本命对位细节</a>
+      <span>·</span>
       <a href="#lab">回到顶部</a>
     </p>
   </footer>
@@ -211,7 +213,7 @@
         </div>
         <div class="search-box search-box--picker">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <input type="search" id="picker-search" placeholder="搜索：亚索 / 疾风剑豪 / Yasuo / 刺客 / 上单…" autocomplete="off" spellcheck="false">
+          <input type="search" id="picker-search" placeholder="支持外号/缩写：诺手 / 武器 / 大虫子 / 亚索 / Yasuo…" autocomplete="off" spellcheck="false">
           <button class="search-clear" id="picker-clear" type="button" aria-label="清空搜索" hidden>×</button>
         </div>
         <button class="picker-close" data-close="1" type="button" aria-label="关闭">×</button>
@@ -237,14 +239,16 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/js/data/champions.js?v=8"></script>
-  <script src="assets/js/data/knowledge.js?v=8"></script>
-  <script src="assets/js/data/munotes.js?v=8"></script>
-  <script src="assets/js/data/lanes.js?v=8"></script>
-  <script src="assets/js/data/patch.js?v=8"></script>
-  <script src="assets/js/data/meta.js?v=8"></script>
-  <script src="assets/js/data/focal.js?v=8"></script>
-  <script src="assets/js/engine.js?v=8"></script>
-  <script src="assets/js/app.js?v=8"></script>
+  <script src="assets/js/data/champions.js?v=9"></script>
+  <script src="assets/js/data/aliases.js?v=9"></script>
+  <script src="assets/js/data/knowledge.js?v=9"></script>
+  <script src="assets/js/data/munotes.js?v=9"></script>
+  <script src="assets/js/data/lanes.js?v=9"></script>
+  <script src="assets/js/data/patch.js?v=9"></script>
+  <script src="assets/js/data/meta.js?v=9"></script>
+  <script src="assets/js/data/runes_fallback.js?v=9"></script>
+  <script src="assets/js/data/focal.js?v=9"></script>
+  <script src="assets/js/engine.js?v=9"></script>
+  <script src="assets/js/app.js?v=9"></script>
 </body>
 </html>

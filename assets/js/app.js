@@ -83,6 +83,7 @@
     return { n: '多兰之刃 + 生命药水', d: '该分路暂无 OP.GG 样本，按常规线上出门参考（不套用打野宠物出门）' };
   }
   function laneRecallInfo(c, m, lane) {
+    if (E.recallForItem) return E.recallForItem(c, m, lane);
     if (lane === 'jungle') return { n: '升级打野宠物 + 速度之靴 + 控制守卫', d: '第一次回家优先升级打野宠物（提升刷野与惩戒伤害）+ 草鞋；每次出门带真眼' };
     if (lane === 'support') return { n: '升级辅助装 + 速度之靴 + 控制守卫', d: '辅助装优先升级，回城必带真眼排河道/三角草视野' };
     if (c.build && c.build.recall) return { n: c.build.recall.n, d: c.build.recall.d };
@@ -190,6 +191,9 @@
     if (!c) return '';
     if (c.lanes.includes('support') && !c.lanes.includes('bot')) return '辅助';
     if (c.lanes.includes('bot') && !c.lanes.includes('support')) return '射手';
+    if (!c.lanes.includes('bot') && !c.lanes.includes('support') && c.cls !== 'marksman') {
+      return supScore(c) >= 3 ? '辅助位' : '非常规下路';
+    }
     return supScore(c) >= 3 ? '辅助' : '射手';
   }
   // 返回 { adc, sup, adcSlot, supSlot }，按英雄定位把同一方的两名英雄归到射手/辅助
@@ -238,12 +242,27 @@
     if (!('IntersectionObserver' in window)) { $$('.reveal').forEach(el => el.classList.add('in')); return; }
     revealObserver = new IntersectionObserver(entries => {
       entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); revealObserver.unobserve(en.target); } });
-    }, { threshold: 0.06, rootMargin: '0px 0px -20px 0px' });
+    }, { threshold: 0.01, rootMargin: '80px 0px 80px 0px' });
     $$('.reveal').forEach(el => { if (!el.classList.contains('in')) revealObserver.observe(el); });
   }
   function observeNew(root) {
-    if (!revealObserver) { root.querySelectorAll('.reveal').forEach(el => el.classList.add('in')); return; }
-    root.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
+    const els = Array.from(root.querySelectorAll('.reveal'));
+    if (!revealObserver) { els.forEach(el => el.classList.add('in')); return; }
+    const vh = window.innerHeight || 900;
+    els.forEach(el => {
+      const rect = el.getBoundingClientRect();
+      // 视口内或视口上方的元素直接显示，避免锚点/脚本快速滚动时卡在透明占位
+      if (rect.top < vh + 120) el.classList.add('in');
+      else revealObserver.observe(el);
+    });
+    // 兜底：报告主体内的关键板块在短暂延迟后若仍不可见则强制显现
+    setTimeout(() => {
+      els.forEach(el => {
+        if (!el.classList.contains('in') && el.getBoundingClientRect().top < (window.innerHeight || 900) + 200) {
+          el.classList.add('in');
+        }
+      });
+    }, 350);
   }
 
   /* ---------------- 舞台 ---------------- */
@@ -405,16 +424,19 @@
   }
 
   /* ---------------- 筛选逻辑 ---------------- */
+  function aliasText(c) {
+    const AL = window.LOL_ALIASES;
+    return (AL && AL[c.id]) ? AL[c.id] : '';
+  }
   function matchQuery(c, q) {
     if (!q) return true;
     const s = q.trim().toLowerCase();
     if (!s) return true;
     const cls = K.classes[c.cls];
-    const hay = [c.name, c.title, c.id, c.name.toLowerCase(), c.title.toLowerCase(), c.id.toLowerCase(), cls.name, cls.short, c.core || '', c.sum || ''].join(' ').toLowerCase();
+    const hay = [c.name, c.title, c.id, aliasText(c), cls.name, cls.short, c.core || '', c.sum || ''].join(' ').toLowerCase();
     const laneHit = c.lanes.some(l => K.lanes[l].includes(s) || l.includes(s));
-    // 多关键词：空格分词后需全部命中
     const words = s.split(/\s+/).filter(Boolean);
-    return laneHit || /上单|中单|下单|打野|辅助|adc|ad|ap/.test(s) && (s === 'adc' ? c.lanes.includes('bot') : true) && words.every(w => hay.includes(w) || laneHit && words.length === 1);
+    return laneHit || words.every(w => hay.includes(w));
   }
   function sortList(list, sort) {
     const arr = list.slice();
@@ -439,7 +461,7 @@
         const s = q.toLowerCase();
         const cls = K.classes[c.cls];
         const laneText = c.lanes.map(l => K.lanes[l]).join(' ') + ' ' + c.lanes.map(l => l === 'bot' ? 'adc' : (l === 'top' ? '上单' : (l === 'mid' ? '中单' : (l === 'support' ? '辅助' : '打野')))).join(' ');
-        const hay = [c.name, c.title, c.id, c.name.toLowerCase(), c.title.toLowerCase(), c.id.toLowerCase(), cls.name, cls.short, laneText].join(' ').toLowerCase();
+        const hay = [c.name, c.title, c.id, aliasText(c), cls.name, cls.short, laneText].join(' ').toLowerCase();
         const words = s.split(/\s+/).filter(Boolean);
         if (!words.every(w => hay.includes(w))) return false;
       }
@@ -599,9 +621,9 @@
         <div class="detail-sec">
           <h4>对线技巧 <small>本命要点 · 核心连招 · 召唤师技能</small></h4>
           <ul class="detail-list">
-            ${(c.tips || []).map(t => `<li>${esc(t)}</li>`).join('')}
-            <li><b style="color:var(--gold-2)">核心连招：</b>${esc(c.combo || '—')}</li>
-            <li><b style="color:var(--gold-2)">推荐召唤师技能：</b>${esc(c.sum || '—')} · <b style="color:var(--gold-2)">参考出装：</b>${esc(c.core || '—')}</li>
+            ${(c.tips || []).map(t => `<li><span>${esc(t)}</span></li>`).join('')}
+            <li><span><b style="color:var(--gold-2)">核心连招：</b>${esc(c.combo || '—')}</span></li>
+            <li><span><b style="color:var(--gold-2)">推荐召唤师技能：</b>${esc(c.sum || '闪现 + 引燃/传送')} · <b style="color:var(--gold-2)">参考出装：</b>${esc(c.core || '—')}</span></li>
           </ul>
         </div>
         ${patchHtml}
@@ -872,8 +894,8 @@
     const profileHtml = (c, cls, isFoe) => {
       const lanes = c.lanes.map(l => `<span class="pill pill--muted">${K.lanes[l]}</span>`).join('');
       const spikes = (c.sp || []).map(s => `<span class="chip${isFoe ? ' chip--foe' : ''}">L${s.lv} ${esc(s.t)}</span>`).join('');
-      const lvNow = isFoe ? r.levels.map((x, i) => `<div class="prow"><span class="prow-label">${x.short}</span><span class="prow-val">强度 ${x.bPow} · ${esc(x.bSpike ? x.bSpike.t : (x.winner === 'foe' ? '对手占优' : (x.winner === 'me' ? '你占优' : '双方接近')))}</span></div>`).join('')
-        : r.levels.map(x => `<div class="prow"><span class="prow-label">${x.short}</span><span class="prow-val">强度 ${x.aPow} · ${esc(x.aSpike ? x.aSpike.t : (x.winner === 'me' ? '你占优' : (x.winner === 'foe' ? '对手占优' : '双方接近')))}</span></div>`).join('');
+      const lvNow = isFoe ? r.levels.map((x, i) => `<div class="prow"><span class="prow-label">${x.short}</span><span class="prow-val">强度 ${x.bPow} · ${esc(x.bSpike ? x.bSpike.t : (x.winner === 'foe' ? `${B.name}占优` : (x.winner === 'me' ? `${A.name}占优` : '双方接近')))}</span></div>`).join('')
+        : r.levels.map(x => `<div class="prow"><span class="prow-label">${x.short}</span><span class="prow-val">强度 ${x.aPow} · ${esc(x.aSpike ? x.aSpike.t : (x.winner === 'me' ? `${A.name}占优` : (x.winner === 'foe' ? `${B.name}占优` : '双方接近')))}</span></div>`).join('');
       return `
         <div class="profile${isFoe ? ' profile--foe' : ''} reveal">
           <div class="profile-head">
@@ -895,8 +917,8 @@
     };
 
     const sourcePill = r.curated
-      ? `<span class="pill">✦ 精选对位笔记${r.hasNotes ? ' + 分级教科书' : ''}</span>`
-      : `<span class="pill pill--muted">按${esc(r.laneName)}分路打法与等级曲线推演</span>`;
+      ? `<span class="pill pill--curated" title="由人工逐级校准的对位笔记与打法细节">✦ 人工精校对位${r.hasNotes ? ' + 分级教科书' : ''}</span>`
+      : `<span class="pill pill--algo" title="由逐级强度曲线与 OP.GG 同分路实时数据自动推演">⚙ 算法 + OP.GG 推演</span>`;
 
     /* ---------- 开局 1 分钟速览 ---------- */
     const lvOf = lv => r.levels.find(x => x.lv === lv);
@@ -918,15 +940,23 @@
     } else {
       quickItems.push({ k: '兵线', t: '上路长线：前 3 级把兵线控在己方半场，抢 2 级压一波；3 级前河道/三角草插眼防打野第一波抓上。' });
     }
+    const lvQuick = lv => {
+      const row = lvOf(lv);
+      if (!row) return '';
+      return row.note ? `${row.advice} 【精校要点：${row.note}】` : row.advice;
+    };
     quickItems.push(
-      { k: '1 级', t: lvOf(1).advice },
-      { k: '2 级', t: lvOf(2).advice },
-      { k: '3 级', t: lvOf(3).advice },
-      { k: '6 级', t: lvOf(6).advice },
+      { k: '1 级', t: lvQuick(1) },
+      { k: '2 级', t: lvQuick(2) },
+      { k: '3 级', t: lvQuick(3) },
+      { k: '6 级', t: lvQuick(6) },
       { k: '首件成装', t: `${myItem.og ? 'OP.GG 同分路' : '通用参考'}：你「${myItem.n}」——${myItem.d}；对手「${foeItem.n}」——${foeItem.d}` },
       { k: '最需注意', t: mainWarn || (r.textbook.find(x => /换血|野区遭遇/.test(x.t)) || {}).d || '' }
     );
     const lvChip = (x, isFoe) => `<span class="chip${isFoe ? ' chip--foe' : ''}" title="当前分路强度对比 ${x.aPow}:${x.bPow}">${x.short} ${esc(x.who.replace(A.name + ' ', '').replace(B.name + ' ', ''))} ${x.aPow}:${x.bPow}</span>`;
+    const oddsSourceTxt = r.directOpgg && r.directOpgg.games >= 15
+      ? `综合倾向（融合等级曲线与 OP.GG 翡翠+ ${r.directOpgg.games} 场直接对位胜率 ${pctTxt(r.directOpgg.win)}）`
+      : '理论推演倾向（基于逐级强度与英雄原型，OP.GG 暂无直接样本）';
     const quickHtml = `
       <section class="quick reveal">
         <div class="sec-bar sec-bar--quick"><span class="step-tag">01</span><div><b>开局 1 分钟速览</b><span>对局加载时先看这里：谁强、怎么打、带什么、先出什么</span></div></div>
@@ -939,8 +969,10 @@
               <div class="odds-names"><span>${esc(A.name)}</span><span>${esc(B.name)}</span></div>
               <div class="odds-bar"><div class="odds-fill" data-w="${r.winRate}"></div><div class="odds-mid"></div></div>
               <div class="odds-nums"><span>${r.winRate}%</span><span>${100 - r.winRate}%</span></div>
+              <div class="odds-note">${esc(oddsSourceTxt)}</div>
             </div>
             <p class="quick-summary">${esc(r.summary)}</p>
+            ${r.dataNote ? `<div class="quick-datanote">${esc(r.dataNote)}</div>` : ''}
           </div>
           <div class="quick-facts">
             <div class="quick-fact"><span>${isJg ? '你的强势节奏点' : '你的强势等级'}</span><div class="spike-chips">${strongLv.length ? strongLv.map(x => lvChip(x, false)).join('') : `<span class="chip chip--mute">${isJg ? '无前期节奏优势，靠刷野与反蹲' : '无 1v1 优势等级，靠节奏与团战'}</span>`}</div></div>
@@ -995,12 +1027,33 @@
         ? `${esc(POS_ZH[m._pos] || '')} · ${TIER_LABEL[m.tier] || ''} · 胜率 ${pctTxt(m.win)}`
         : `${esc(POS_ZH[META_POS[ln]] || K.lanes[ln] || '')} · 暂无 OP.GG 样本`;
       const headBase = `<div class="setup-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div><b>${esc(c.name)}</b><span>${headSpan}</span></div><span class="setup-side-tag">${roleTag || (isFoe ? '对线英雄' : '我方英雄')}</span></div>`;
+      const buildRunesBlock = (runeData) => {
+        if (!runeData) return '';
+        const ps = styleInfo(runeData.ps), ss = styleInfo(runeData.ss);
+        const chips = (runeData.ids || []).map(id => {
+          const n = runeName(id), ic = runeIconPath(id);
+          return n ? `<span class="rune-chip">${ic ? `<img src="${ic}" alt="${esc(n)}" loading="lazy" onerror="this.style.display='none'">` : ''}${esc(n)}</span>` : '';
+        }).join('');
+        const subMeta = runeData._fallback
+          ? '主流参考配置'
+          : `OP.GG 实时 · 登场率 ${pctTxt(runeData.pick)} · 胜率 ${pctTxt(runeData.win)}`;
+        return `<div class="setup-sub">
+          <div class="setup-subhead">符文 <small>${subMeta}</small></div>
+          <div class="rune-line">
+            ${ps ? `<span class="rune-style">${ps.i ? `<img src="${ddRuneIcon(ps.i)}" alt="" loading="lazy">` : ''}${esc(ps.n)}</span>` : ''}
+            ${ps && ss ? '<span class="rune-plus">＋</span>' : ''}
+            ${ss ? `<span class="rune-style rune-style--sub">${ss.i ? `<img src="${ddRuneIcon(ss.i)}" alt="" loading="lazy">` : ''}${esc(ss.n)}</span>` : ''}
+          </div>
+          <div class="rune-chips">${chips}</div>
+        </div>`;
+      };
+      const fallbackRune = (window.LOL_RUNES_FALLBACK && window.LOL_RUNES_FALLBACK.get(c, ln)) || null;
       if (!m) {
         const sum = laneSummonTxt(c, null, ln);
         const st = laneStartInfo(c, null, ln);
         const rc = laneRecallInfo(c, null, ln);
         const cores = laneCoreItems(c, null, 4);
-        return `<div class="${cls}">${headBase}
+        return `<div class="${cls}">${headBase}${buildRunesBlock(fallbackRune)}
           <div class="setup-sub"><div class="setup-subhead">${ln === 'jungle' ? '打野通用开局（不买多兰）' : '画像推荐配置'} · 该分路 OP.GG 样本不足</div>
             <div class="setup-line"><span class="setup-k">召唤师技能</span><span class="setup-v">${esc(sum)}</span></div>
             <div class="setup-line"><span class="setup-k">出门装</span><span class="setup-v">${esc(st.n)}</span></div>
@@ -1009,23 +1062,7 @@
             <div class="setup-line"><span class="setup-k">核心连招</span><span class="setup-v">${esc(c.combo || '—')}</span></div>
           </div></div>`;
       }
-      let runesHtml = '';
-      if (m.rune) {
-        const ps = styleInfo(m.rune.ps), ss = styleInfo(m.rune.ss);
-        const chips = (m.rune.ids || []).map(id => {
-          const n = runeName(id), ic = runeIconPath(id);
-          return n ? `<span class="rune-chip">${ic ? `<img src="${ic}" alt="${esc(n)}" loading="lazy" onerror="this.style.display='none'">` : ''}${esc(n)}</span>` : '';
-        }).join('');
-        runesHtml = `<div class="setup-sub">
-          <div class="setup-subhead">符文 <small>登场率 ${pctTxt(m.rune.pick)} · 胜率 ${pctTxt(m.rune.win)}</small></div>
-          <div class="rune-line">
-            ${ps ? `<span class="rune-style">${ps.i ? `<img src="${ddRuneIcon(ps.i)}" alt="" loading="lazy">` : ''}${esc(ps.n)}</span>` : ''}
-            ${ps && ss ? '<span class="rune-plus">＋</span>' : ''}
-            ${ss ? `<span class="rune-style rune-style--sub">${ss.i ? `<img src="${ddRuneIcon(ss.i)}" alt="" loading="lazy">` : ''}${esc(ss.n)}</span>` : ''}
-          </div>
-          <div class="rune-chips">${chips}</div>
-        </div>`;
-      }
+      const runesHtml = buildRunesBlock(m.rune || fallbackRune);
       const spellsHtml = m.spells && m.spells.length ? `<div class="setup-sub"><div class="setup-subhead">召唤师技能</div>
         ${m.spells.map((sp, i) => `<div class="spell-line"><div class="spell-chips">${(sp.s || []).map(k => `<span class="spell-chip"><img src="${ddSpellIcon(k)}" alt="${esc(spellName(k))}" loading="lazy" onerror="this.style.display='none'"><b>${esc(spellName(k))}</b></span>`).join('')}</div><span class="rate">${i === 0 ? '主流' : '备选'} · 登场率 ${pctTxt(sp.pick)} · 胜率 ${pctTxt(sp.win)}</span></div>`).join('')}
       </div>` : '';
@@ -1040,11 +1077,13 @@
       }
       const itemChip = id => { const n = itemName(id); return `<span class="item-chip" title="${esc(n)}"><img src="${ddItemIcon(id)}" alt="${esc(n)}" loading="lazy" onerror="this.style.display='none'"><em>${esc(n)}</em></span>`; };
       const itemRow = (label, row, rate) => row && row.ids && row.ids.length ? `<div class="item-line"><span class="item-k">${label}</span><div class="item-icons">${row.ids.map(itemChip).join('')}</div>${rate ? `<span class="rate">${rate}</span>` : ''}</div>` : '';
+      const coreIds = (m.core && m.core[0] && m.core[0].ids) || [];
+      const fourthIds = (m.fourth || []).filter(id => !coreIds.includes(id));
       const buildHtml = (m.starter || m.boots || m.core) ? `<div class="setup-sub"><div class="setup-subhead">出装路线</div>
         ${itemRow('出门装', m.starter, m.starter ? `登场率 ${pctTxt(m.starter.pick)} · 胜率 ${pctTxt(m.starter.win)}` : '')}
         ${itemRow('鞋子', m.boots, m.boots ? `登场率 ${pctTxt(m.boots.pick)} · 胜率 ${pctTxt(m.boots.win)}` : '')}
         ${m.core && m.core[0] ? itemRow('核心三件套', m.core[0], `登场率 ${pctTxt(m.core[0].pick)} · 胜率 ${pctTxt(m.core[0].win)}`) : ''}
-        ${m.fourth && m.fourth.length ? `<div class="item-line"><span class="item-k">第四件备选</span><div class="item-icons">${m.fourth.map(id => itemChip(id)).join('')}</div></div>` : ''}
+        ${fourthIds.length ? `<div class="item-line"><span class="item-k">第四件备选</span><div class="item-icons">${fourthIds.map(id => itemChip(id)).join('')}</div></div>` : ''}
       </div>` : '';
       return `<div class="${cls}">${headBase}${runesHtml}${spellsHtml}${skillHtml}${buildHtml}</div>`;
     };
@@ -1118,8 +1157,9 @@
             <div class="odds-names"><span>${esc(A.name)}</span><span>${esc(B.name)}</span></div>
             <div class="odds-bar"><div class="odds-fill" data-w="${r.winRate}"></div><div class="odds-mid"></div></div>
             <div class="odds-nums"><span>${r.winRate}%</span><span>${100 - r.winRate}%</span></div>
-            <div class="odds-note">* 对位倾向由 1/2/3/6/11/16 级强度曲线、英雄原型克制与精选对位笔记综合推演，仅供对线参考</div>
+            <div class="odds-note">* ${esc(oddsSourceTxt)}</div>
           </div>
+          ${r.dataNote ? `<div class="quick-datanote">${esc(r.dataNote)}</div>` : ''}
         </div>
         <div class="verdict-side">
           <div class="spike-row">
@@ -1525,7 +1565,9 @@
 
       <div class="folds">${folds}</div>
 
-      <p class="report-note reveal"><b>说明：</b>本报告结合英雄机制、等级强度曲线、装备质变点与对位笔记推演结论，并接入 OP.GG（${META ? esc(META.region) + ' · ' + esc(META.tier) + ' · 版本 ' + esc(META.patch) : '暂未接入'}）的梯度、胜率、符文、召唤师技能、加点、出装与克制数据；胜率数字为统计参考，不代表绝对强度，具体以当前版本（英雄数据 ${VERSION}${E.patchList().patch ? ' · 版本 ' + esc(E.patchList().patch) : ''}）和实战为准，共收录 ${E.champions.length} 位英雄。</p>`;
+      <p class="report-note reveal"><b>说明：</b>本报告结合英雄机制、等级强度曲线、装备质变点与对位笔记推演结论，并接入 OP.GG（${META ? esc(META.region) + ' · ' + esc(META.tier) + ' · 版本 ' + esc(META.patch) : '暂未接入'}）的梯度、胜率、召唤师技能、加点、出装与克制数据；胜率数字为统计参考，不代表绝对强度，具体以当前版本（英雄数据 ${VERSION}${E.patchList().patch ? ' · 版本 ' + esc(E.patchList().patch) : ''}）和实战为准，共收录 ${E.champions.length} 位英雄。
+        <span class="report-feedback"><a href="https://github.com/zjsbig/lol-matchup/issues/new?title=${encodeURIComponent(`[对位纠错] ${A.name} vs ${B.name} (${r.laneName})`)}&body=${encodeURIComponent(`- 当前对位：${A.name} vs ${B.name}（${r.laneName}）\n- 页面链接：${location.href}\n- 发现的问题或本命对位细节建议：\n`)}" target="_blank" rel="noopener">✎ 发现细节偏差？提交纠错 / 贡献本命对位笔记 →</a></span>
+      </p>`;
 
     requestAnimationFrame(() => requestAnimationFrame(() => {
       reportBody.querySelectorAll('.odds-fill').forEach(el => { el.style.width = el.dataset.w + '%'; });
