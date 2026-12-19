@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>峡谷对位 · 英雄联盟对线教科书</title>
-  <meta name="description" content="选两个英雄，看懂每一级的强弱：1/2/3/6/11/16 级谁厉害、几级突然变强、出完哪件装备质变、出门装与针对装怎么选、对线怎么打。覆盖全部 173 位英雄，版本改动自动更新。">
+  <title>峡谷对位 · 英雄联盟对线参考手册</title>
+  <meta name="description" content="选择双方英雄与分路，快速查看对线倾向、红绿灯对拼时机、针对性出装微调与精选对位笔记。覆盖 173 位英雄基础对线参考与 42 组人工精校对位。">
   <meta name="theme-color" content="#050a12">
-  <meta property="og:title" content="峡谷对位 · 英雄联盟对线教科书">
-  <meta property="og:description" content="1 级谁强、2 级谁强、3 级谁强、6 级谁强、出完哪件装备开始强——一页写明白。">
+  <meta property="og:title" content="峡谷对位 · 英雄联盟对线参考手册">
+  <meta property="og:description" content="选两个英雄，快速看懂对线强弱倾向、对拼窗口与针对性出装微调。">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
   <link rel="preconnect" href="https://ddragon.leagueoflegends.com" crossorigin>
-  <link rel="stylesheet" href="assets/css/style.css?v=14">
+  <link rel="stylesheet" href="assets/css/style.css?v=15">
 </head>
 <body>
   <header class="topbar" id="topbar">
@@ -31,7 +31,7 @@
       </svg>
       <span class="brand-text">
         <strong>峡谷对位</strong>
-        <small>对线教科书</small>
+        <small>对线参考手册</small>
       </span>
     </a>
     <nav class="nav-links" aria-label="主导航">
@@ -40,7 +40,7 @@
       <a href="#patch">版本更新公告</a>
     </nav>
     <div class="topbar-right">
-      <span class="ver-chip" id="ver-chip">版本 <span id="ver-text">16.24</span></span>
+      <span class="ver-chip" id="ver-chip"><span id="ver-text">版本 26.24（Data Dragon 16.24.1）</span></span>
       <a class="gh-link" href="https://github.com/zjsbig/lol-matchup" target="_blank" rel="noopener" aria-label="GitHub 仓库">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
       </a>
@@ -56,9 +56,9 @@
 
       <div class="stage-shell">
         <div class="stage-head">
-          <div class="eyebrow"><i></i>英雄联盟对线教科书<i></i></div>
-          <h1>选两个英雄，<span class="gold-text">看懂每一级的强弱</span></h1>
-          <p>1 级谁强 · 2 级谁强 · 3 级谁强 · 6 级谁强 · 能不能拼 · 针对微调 · 怎么打</p>
+          <div class="eyebrow"><i></i>英雄联盟对线参考手册<i></i></div>
+          <h1>选两个英雄，<span class="gold-text">看懂对线强弱与出装</span></h1>
+          <p>对线强弱倾向 · 红绿灯对拼时机 · 开战与禁手条件 · 本局针对性出装微调</p>
         </div>
 
         <!-- 中央绝对对称对峙槽：我方英雄 — VS — 对线英雄 -->
@@ -175,9 +175,9 @@
   <footer class="footer">
     <div class="footer-brand">
       <strong>峡谷对位</strong>
-      <span>对线教科书</span>
+      <span>对线参考手册</span>
     </div>
-    <p>非官方粉丝工具，与 Riot Games 无关。英雄联盟及相关素材版权归 Riot Games 所有；英雄数据与图片来自官方英雄数据库（版本 <span id="foot-ver">16.24.1</span>），版本更新公告由脚本每日自动抓取官网更新说明并翻译生成。</p>
+    <p>非官方粉丝工具，与 Riot Games 无关。英雄联盟及相关素材版权归 Riot Games 所有；当前对外口径统一为 <span id="foot-ver">版本 26.24（Data Dragon 16.24.1）</span>，公告模块仅自动统计召唤师峡谷英雄与部分装备改动。</p>
     <p class="footer-links">
       <a href="https://github.com/zjsbig/lol-matchup" target="_blank" rel="noopener">GitHub 仓库</a>
       <span>·</span>
@@ -224,16 +224,15 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script defer src="assets/js/data/champions.js?v=13"></script>
-  <script defer src="assets/js/data/aliases.js?v=13"></script>
-  <script defer src="assets/js/data/knowledge.js?v=13"></script>
-  <script defer src="assets/js/data/munotes.js?v=13"></script>
-  <script defer src="assets/js/data/lanes.js?v=13"></script>
-  <script defer src="assets/js/data/patch.js?v=13"></script>
-  <script defer src="assets/js/data/meta.js?v=13"></script>
-  <script defer src="assets/js/data/runes_fallback.js?v=13"></script>
-  <script defer src="assets/js/data/focal.js?v=13"></script>
-  <script defer src="assets/js/engine.js?v=13"></script>
-  <script defer src="assets/js/app.js?v=14"></script>
+  <script defer src="assets/js/data/champions.js?v=15"></script>
+  <script defer src="assets/js/data/aliases.js?v=15"></script>
+  <script defer src="assets/js/data/knowledge.js?v=15"></script>
+  <script defer src="assets/js/data/munotes.js?v=15"></script>
+  <script defer src="assets/js/data/lanes.js?v=15"></script>
+  <script defer src="assets/js/data/patch.js?v=15"></script>
+  <script defer src="assets/js/data/runes_fallback.js?v=15"></script>
+  <script defer src="assets/js/data/focal.js?v=15"></script>
+  <script defer src="assets/js/engine.js?v=15"></script>
+  <script defer src="assets/js/app.js?v=15"></script>
 </body>
 </html>

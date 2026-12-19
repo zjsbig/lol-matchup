@@ -467,6 +467,16 @@ def main():
     with open(OUT, 'w', encoding='utf-8') as f:
         f.write(js)
     print(f'[done] champions={len(result)} positions={sum(len(v) for v in result.values())} size={len(js)//1024}KB -> {OUT}')
+    # 完整性断言：确保全部收录英雄均已抓到有效分路数据，缺失即 CI 失败
+    champ_file = os.path.join(os.path.dirname(OUT), 'champions.js')
+    if os.path.exists(champ_file):
+        import re as _re
+        raw_c = open(champ_file, 'r', encoding='utf-8').read()
+        expected_ids = set(_re.findall(r'"id":"([A-Za-z0-9_]+)"', raw_c))
+        missing = sorted(expected_ids - set(result.keys()))
+        if missing:
+            print(f'[ERROR] Missing {len(missing)} champions in OP.GG data: {missing}')
+            sys.exit(1)
 
 
 if __name__ == '__main__':

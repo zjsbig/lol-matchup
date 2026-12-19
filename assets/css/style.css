@@ -1177,7 +1177,43 @@ html, body { overflow-x: clip; max-width: 100%; }
 .btn--fav-on { border-color: #ffd166 !important; color: #ffd166 !important; }
 .picker-clear-recent { margin-left: 10px; padding: 2px 8px; font-size: 11px; color: var(--muted); background: rgba(255, 255, 255, .05); border: 1px solid var(--line-soft); border-radius: 99px; cursor: pointer; }
 .picker-clear-recent:hover { color: var(--gold-1); border-color: var(--gold-2); }
-.picker-more-wrap { grid-column: 1 / -1; display: flex; justify-content: center; padding: 14px 0 6px; }
+/* ===================== v15：紧凑对阵顶栏（首屏直达综合判定）、定性倾向卡、非常规警告与高对比度字号 ===================== */
+:root { --muted: #9eb0c8; }
+/* 选完双方英雄后，舞台自动收起为紧凑顶栏，确保 1024×576 与 1440×900 首屏直接完整露出「综合判定」 */
+.stage.is-duel {
+  min-height: auto;
+  padding: 72px 24px 18px;
+}
+.stage.is-duel .stage-head,
+.stage.is-duel .stage-scroll { display: none; }
+.stage.is-duel .stage-shell { gap: 12px; }
+.stage.is-duel .duel-slot { min-height: 82px; padding: 11px 16px; }
+.stage.is-duel .side-info-icon { width: 48px; height: 48px; }
+.stage.is-duel .side-info-name { font-size: 22px; }
+.stage.is-duel .side-info-pills { margin-top: 6px; }
+.stage.is-duel .side-info-change { margin-top: 6px; padding: 3px 10px; font-size: 11.5px; }
+.stage.is-duel .vs-ring { width: 52px; height: 52px; }
+.stage.is-duel .vs-ring span { font-size: 18px; }
+.stage.is-duel .vs-ring::before { display: none; }
+.stage.is-duel + .report { padding-top: 22px; }
+
+/* 2v2 搭档控制条高对比度 */
+.duo-bar { background: rgba(7, 15, 28, .95); border: 1px solid rgba(200, 170, 110, .55); padding: 8px 14px; }
+.duo-bar-k { font-size: 12px; color: var(--gold-2); }
+.duo-bar-x { font-size: 12.5px; color: var(--gold-1); font-weight: 700; }
+.duo-slot { font-size: 12.5px; background: rgba(200, 170, 110, .12); }
+
+/* 无样本/小样本五档定性倾向卡（绝不展示误导性百分比） */
+.odds-qual { margin: 12px 0; padding: 10px 14px; background: rgba(200, 170, 110, .08); border: 1px solid rgba(200, 170, 110, .32); border-left: 3px solid var(--gold-2); border-radius: 4px; display: flex; flex-direction: column; gap: 4px; }
+.odds-qual-badge { font-family: var(--font-serif); font-size: 16px; font-weight: 800; color: var(--gold-1); }
+.odds-qual-note { font-size: 12px; color: var(--text-dim); line-height: 1.55; }
+
+/* 非常规分路降级提示 */
+.offlane-warn { margin: 12px 0; padding: 11px 15px; font-size: 12.5px; line-height: 1.65; color: #ffe7a8; background: rgba(241, 196, 15, .1); border: 1px solid rgba(241, 196, 15, .38); border-left: 3px solid #f1c40f; border-radius: 4px; }
+.offlane-warn b { color: #ffd166; }
+
+/* 副文案可读性兜底：最小 12px */
+.setup-note, .og-counter-head span, .rate, .setup-subhead small, .duo-og-syn small, .og-card-head span, .setup-card-head span { font-size: 12px; color: var(--muted); }
 
 /* 页内免登录纠错反馈 */
 .fb-card { margin: 18px 0 14px; padding: 14px 16px; background: rgba(8, 15, 28, .86); border: 1px solid var(--line-soft); border-radius: 5px; }
