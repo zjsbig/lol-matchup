@@ -12,9 +12,9 @@
   };
   const splashUrl = centeredSplashUrl;
   let artFocusTimer = null;
-  // 私密留言收件箱配置（默认国内直连 PushPlus 微信推送，实测 368ms，支持 https://zjsbig.github.io 跨域，仅作者微信与后台可见，绝不公开）
-  // provider 支持：'pushplus' | 'bark' | 'serverchan' | 'formspree'
-  const PRIVATE_INBOX = { provider: 'pushplus', token: atob('YzI1OWMwMzZmMTdhNGI1YWFmZmViZjY4YmMxYTI4YjE='), endpoint: '' };
+  // 私密留言收件箱配置（已接通 Web3Forms 直发作者 QQ 邮箱：零注册、零密码、零实名，免费 250 条/月；仅作者邮箱与后台可见，绝不公开）
+  // provider 支持：'web3forms' | 'bark' | 'serverchan' | 'pushplus' | 'formspree'
+  const PRIVATE_INBOX = { provider: 'web3forms', token: atob('ZDYwNzUyYWEtOGM1ZS00MzlmLWIzMWYtYWM4NWNhOTM3NGRi'), endpoint: '' };
 
   function applyArtFocus(side, id) {
     const art = $(side === 'me' ? '#art-me' : '#art-foe');
@@ -2144,14 +2144,34 @@
           time: new Date().toLocaleString('zh-CN', { hour12: false })
         };
         if (fbDrawerSubmit) { fbDrawerSubmit.disabled = true; fbDrawerSubmit.textContent = '发送中…'; }
-        const isReady = (PRIVATE_INBOX.provider === 'pushplus' && PRIVATE_INBOX.token)
+        const isReady = (PRIVATE_INBOX.provider === 'web3forms' && PRIVATE_INBOX.token)
+          || (PRIVATE_INBOX.provider === 'pushplus' && PRIVATE_INBOX.token)
           || (PRIVATE_INBOX.provider === 'serverchan' && PRIVATE_INBOX.token)
           || (PRIVATE_INBOX.provider === 'bark' && PRIVATE_INBOX.endpoint)
           || (PRIVATE_INBOX.provider === 'formspree' && PRIVATE_INBOX.endpoint);
         if (isReady) {
           try {
             let ok = false;
-            if (PRIVATE_INBOX.provider === 'pushplus') {
+            if (PRIVATE_INBOX.provider === 'web3forms') {
+              const res = await fetch('https://api.web3forms.com/submit', {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  access_key: PRIVATE_INBOX.token,
+                  subject: `【峡谷对位】${payload.category} · ${payload.matchup}`,
+                  from_name: '峡谷对位私密留言',
+                  category: payload.category,
+                  matchup: payload.matchup,
+                  message: payload.message,
+                  contact: payload.contact,
+                  url: payload.url,
+                  time: payload.time
+                })
+              });
+              const json = await res.json().catch(() => ({}));
+              ok = res.ok && !!json.success;
+              if (!ok) throw new Error(json.message || ('HTTP ' + res.status));
+            } else if (PRIVATE_INBOX.provider === 'pushplus') {
               const htmlContent = [
                 `<p><b>分类：</b>${esc(payload.category)}</p>`,
                 `<p><b>当前对位：</b>${esc(payload.matchup)}</p>`,
