@@ -39,6 +39,12 @@
   }
   function directMetaWin(A, B, lane) {
     const mA = metaOf(A.id, lane), mB = metaOf(B.id, lane);
+    if (mA && mA.mu && mA.mu[B.id]) {
+      return { win: mA.mu[B.id][0], games: mA.mu[B.id][1] || 0 };
+    }
+    if (mB && mB.mu && mB.mu[A.id]) {
+      return { win: Number((1 - mB.mu[A.id][0]).toFixed(4)), games: mB.mu[A.id][1] || 0 };
+    }
     const find = (m, id, invert) => {
       if (!m) return null;
       const w = (m.weak || []).find(x => x.id === id);
@@ -899,7 +905,7 @@
     const isMeleeA = !isRanged(A);
     const isRangedB = isRanged(B);
     const isTankA = ['tank', 'vanguard', 'juggernaut'].includes(A.cls);
-    const isApA = A.dmg === 'ap' || ['burst', 'battle', 'poke', 'magesup'].includes(A.cls);
+    const isApA = A.dmg === 'ap' || (A.dmg !== 'ad' && ['burst', 'battle', 'poke', 'magesup'].includes(A.cls));
     const isAdcA = A.cls === 'marksman';
     const isSupA = lane === 'support';
 
@@ -1037,25 +1043,28 @@
     let winRate = theoryWinRate;
     let dataNote = null;
     if (hasReliableOpgg) {
-      const opggScore = clamp((directOpgg.win - 0.5) * 18, -3.2, 3.2);
-      const baseAlpha = clamp(directOpgg.games / 200, 0.4, 0.7);
-      const alpha = laneCurated ? baseAlpha * 0.5 : baseAlpha;
+      const opggScore = clamp((directOpgg.win - 0.5) * 32, -3.2, 3.2);
+      const alpha = clamp(0.60 + Math.min(directOpgg.games, 2000) / 2000 * 0.25, 0.60, 0.85);
       overall = clamp(theoryOverall * (1 - alpha) + opggScore * alpha, -3.4, 3.4);
       const opggPct = Math.round(directOpgg.win * 100);
       winRate = clamp(Math.round(theoryWinRate * (1 - alpha) + opggPct * alpha), 15, 85);
       const opggStr = (directOpgg.win * 100).toFixed(1) + '%';
-      const diverge = ((theoryWinRate - 50) * (directOpgg.win - 0.5) < 0) && (Math.abs(theoryWinRate - directOpgg.win * 100) >= 6);
+      const earlyDiffAvg = (levelRows[0].diff + levelRows[1].diff + levelRows[2].diff) / 3;
+      const laneVsGlobalDiverge = (earlyDiffAvg >= 4 && directOpgg.win < 0.495) || (earlyDiffAvg <= -4 && directOpgg.win > 0.505);
+      const diverge = laneVsGlobalDiverge || (((theoryWinRate - 50) * (directOpgg.win - 0.5) < 0) && (Math.abs(theoryWinRate - directOpgg.win * 100) >= 5));
       if (diverge) {
-        if (theoryWinRate > 50 && directOpgg.win < 0.5) {
-          dataNote = `对线倾向与统计差异提示：从前期机制看 ${A.name} 具备对线主动权，但 OP.GG 翡翠+ 直接对位胜率为 ${opggStr}（样本 ${directOpgg.games} 场），说明 ${B.name} 在清线、坦度或团战容错上更具优势。建议避免激进强拼，注重将前期优势转化为兵线与地图资源。`;
+        if ((earlyDiffAvg >= 4 || theoryWinRate > 50) && directOpgg.win < 0.5) {
+          dataNote = `对线期 vs 整局胜率提示：前中期机制看 ${A.name} 更具对线主动权，但 OP.GG 铂金+ 直接对位胜率为 ${opggStr}（样本 ${directOpgg.games} 场），说明 ${B.name} 在容错率、清线或中后期团战上更稳健。建议把对线优势转化为镀层与团队资源，避免失误被反打。`;
         } else {
-          dataNote = `对线倾向与统计差异提示：虽然前期机制偏向 ${B.name}，但 OP.GG 翡翠+ 直接对位胜率达到 ${opggStr}（样本 ${directOpgg.games} 场），说明 ${A.name} 稳住前期后在实战对局中胜率更高。`;
+          dataNote = `对线期 vs 整局胜率提示：虽然前期机制偏向 ${B.name}，但 OP.GG 铂金+ 直接对位胜率达到 ${opggStr}（样本 ${directOpgg.games} 场），说明 ${A.name} 稳住前期后在整局实战中胜率更高。`;
         }
       } else {
-        dataNote = `统计融合说明：综合倾向已结合 OP.GG 翡翠+ 同分路直接对位胜率 ${opggStr}（样本 ${directOpgg.games} 场）与逐级机制分析。`;
+        dataNote = `统计融合说明：综合倾向已按大样本主导（权重 ${Math.round(alpha * 100)}%）融合 OP.GG 铂金+ 直接对位胜率 ${opggStr}（样本 ${directOpgg.games} 场）。`;
       }
+    } else if (directOpgg && directOpgg.games >= 30) {
+      dataNote = `小样本提示：OP.GG 铂金+ 收录 ${directOpgg.games} 场直接对位（胜率 ${(directOpgg.win * 100).toFixed(1)}%），样本量尚未满 100 场，结论仅供辅助参考，请结合 01 机制倾向判断。`;
     } else if (directOpgg && directOpgg.games > 0) {
-      dataNote = `样本量提示：OP.GG 当前仅收录 ${directOpgg.games} 场直接对位样本（低于 100 场统计门槛），为避免小样本误导，本页不展示百分比胜率，仅提供基于英雄机制的五档定性倾向参考。`;
+      dataNote = `样本量提示：OP.GG 当前仅收录 ${directOpgg.games} 场直接对位样本（低于 30 场统计底线），为避免极小样本误导，本页不展示百分比胜率，仅提供基于英雄机制的五档定性倾向参考。`;
     }
 
     const d = i => levelRows[i].diff;
@@ -1236,10 +1245,246 @@
   }
   function patchList() { return P || { patch: '', source: '', champions: [], others: [], statChanges: [] }; }
 
+  /* ---------------- 针对对位自适应符文（保留主系合法性 + 3 个属性小符文动态微调） ---------------- */
+  const PHASE_PREF_VS = new Set(['Darius', 'Nasus', 'Olaf', 'Tryndamere', 'Mordekaiser', 'Sett', 'Garen', 'Volibear', 'Trundle', 'TahmKench']);
+  function adaptRunesForMatchup(hero, opp, lane, meta, fallbackRune) {
+    const pool = (meta && Array.isArray(meta.runes) && meta.runes.length) ? meta.runes : (meta && meta.rune ? [meta.rune] : []);
+    const baseRaw = pool[0] || fallbackRune;
+    if (!baseRaw) return null;
+    const cloneRune = r => ({
+      ps: String(r.ps || ''), ss: String(r.ss || ''),
+      ids: (r.ids || []).map(String),
+      shards: (r.shards && r.shards.length === 3 ? r.shards : ['5008', '5008', '5001']).map(String),
+      pick: r.pick != null ? r.pick : null,
+      win: r.win != null ? r.win : null,
+      games: r.games != null ? r.games : null,
+      _fallback: !!r._fallback
+    });
+    const base = cloneRune(baseRaw);
+    const adapted = cloneRune(baseRaw);
+    const changedIds = [];
+    const changedShards = [];
+    const reasons = [];
+
+    if (opp && lane !== 'jungle') {
+      const oppIsBurst = BURST_ASSASSINS.has(opp.id) || ['assassin', 'burst'].includes(opp.cls);
+      const oppIsPoke = (!isRanged(hero) && isRanged(opp)) || opp.cls === 'poke' || opp.cls === 'magesup';
+      const oppIsBruiserOrTank = ['juggernaut', 'tank', 'vanguard'].includes(opp.cls);
+      const oppIsJugChase = opp.cls === 'juggernaut' || PHASE_PREF_VS.has(opp.id);
+      const pickKeystone = (ids, why) => {
+        const hit = pool.find(r => ids.includes(String((r.ids || [])[0] || '')));
+        if (!hit || String(adapted.ids[0]) === String(hit.ids[0])) return false;
+        Object.assign(adapted, cloneRune(hit));
+        changedIds.push(String(adapted.ids[0]));
+        reasons.push(why);
+        return true;
+      };
+
+      // 1) 全英雄基石级智能择优：在 OP.GG 铂金+ 真实多套高频符文 pool 中按对手类型动态切换
+      let switched = false;
+      if ((isRanged(hero) && oppIsJugChase) || (hero.cls === 'juggernaut' && isRanged(opp)) || (oppIsJugChase && !switched)) {
+        switched = pickKeystone(['8230'], `基石切换为相位猛冲（拉扯规避 ${opp.name} 的减速贴身与追击）`);
+      }
+      if (!switched && oppIsPoke) {
+        switched = pickKeystone(['8021'], `基石切换为迅捷步法（提升续航扛住 ${opp.name} 远程消耗）`);
+      }
+      if (!switched && oppIsBruiserOrTank && ['marksman', 'skirmisher', 'juggernaut', 'battle'].includes(hero.cls)) {
+        switched = pickKeystone(['8010', '8008'], `基石优先长战线输出（应对 ${opp.name} 的持续对拼与坦度）`);
+      }
+      if (!switched && oppIsBurst && ['skirmisher', 'juggernaut', 'tank'].includes(hero.cls)) {
+        switched = pickKeystone(['8437'], `基石切换为不灭之握（提升短换血容错抗衡 ${opp.name} 爆发）`);
+      }
+      if (!switched && !oppIsBruiserOrTank && ['burst', 'assassin', 'poke'].includes(hero.cls)) {
+        switched = pickKeystone(['8112'], `基石切换为电刑（抓 ${opp.name} 脆皮窗口打短爆发）`);
+      }
+      if (!switched && oppIsBruiserOrTank && ['burst', 'poke', 'magesup'].includes(hero.cls)) {
+        switched = pickKeystone(['8229', '8214', '8369'], `基石优先消耗/发育向（拉扯 ${opp.name} 前排）`);
+      }
+
+      // 2) 副系抗压位微调：高爆发刺客 → 骸骨镀层；近战打远程/消耗 → 复苏之风
+      const isBurstFoe = oppIsBurst;
+      const isPokeFoe = oppIsPoke;
+      const hasResolveInIds = adapted.ps === '8400' || adapted.ss === '8400';
+
+      if (isBurstFoe && lane !== 'support') {
+        if (hasResolveInIds) {
+          const idx = adapted.ids.findIndex(x => x === '8444' || x === '8429');
+          if (idx >= 0) {
+            adapted.ids[idx] = '8473';
+            changedIds.push('8473');
+            reasons.push(`抗压槽替换为骸骨镀层（抵挡 ${opp.name} 一套爆发）`);
+          }
+        } else if (adapted.ids.length >= 6 && adapted.ps !== '8400') {
+          adapted.ss = '8400';
+          adapted.ids[4] = '8473';
+          adapted.ids[5] = '8451';
+          changedIds.push('8473', '8451');
+          reasons.push(`副系调整为坚决（骸骨镀层 + 过度生长，防 ${opp.name} 爆发秒杀）`);
+        }
+      } else if (isPokeFoe && lane !== 'support') {
+        if (hasResolveInIds) {
+          const idx = adapted.ids.findIndex(x => x === '8473' || x === '8429');
+          if (idx >= 0) {
+            adapted.ids[idx] = '8444';
+            changedIds.push('8444');
+            reasons.push(`抗压槽替换为复苏之风（缓解 ${opp.name} 持续远程消耗）`);
+          }
+        } else if (adapted.ids.length >= 6 && adapted.ps !== '8400') {
+          adapted.ss = '8400';
+          adapted.ids[4] = '8444';
+          adapted.ids[5] = '8451';
+          changedIds.push('8444', '8451');
+          reasons.push(`副系调整为坚决（复苏之风 + 过度生长，扛住 ${opp.name} 消耗）`);
+        }
+      }
+
+      // 3) 3 个属性小符文动态微调（始终保证 3 槽完整且合法）
+      const heavyCC = HEAVY_CC_CHAMPS.has(opp.id) || ['vanguard', 'catcher'].includes(opp.cls);
+      const earlyThreat = isBurstFoe || ['juggernaut', 'skirmisher'].includes(opp.cls) || opp.id === 'Pantheon' || opp.id === 'Renekton';
+      if (heavyCC) {
+        if (adapted.shards[2] !== '5013') {
+          adapted.shards[2] = '5013';
+          changedShards.push(2);
+          reasons.push(`生存小符文换「韧性与减速抗性」（应对 ${opp.name} 控制链）`);
+        }
+      } else if (earlyThreat) {
+        if (adapted.shards[2] !== '5011') {
+          adapted.shards[2] = '5011';
+          changedShards.push(2);
+          reasons.push(`生存小符文换「固定生命 +65」（稳住 ${opp.name} 前期对拼）`);
+        }
+      } else if (adapted.shards[2] !== '5001') {
+        adapted.shards[2] = '5001';
+        changedShards.push(2);
+        reasons.push(`生存小符文用「成长生命值」（中后期收益更高）`);
+      }
+
+      // 若是近战法师/战士打高爆发，且第一行仍是纯攻速但本身非普攻核心，保持原有更贴合玩家习惯
+      if (hero.cls === 'burst' || hero.cls === 'poke') {
+        if (adapted.shards[0] === '5005') {
+          adapted.shards[0] = '5008';
+          changedShards.push(0);
+        }
+      }
+    }
+
+    return {
+      base,
+      adapted,
+      pool: pool.map(cloneRune),
+      isAdapted: reasons.length > 0,
+      changedIds,
+      changedShards,
+      reasons
+    };
+  }
+
+  /* ---------------- 局势三态出装（均势主流 / 顺风压制 / 逆风抗压） ---------------- */
+  function buildSituationalBuilds(hero, opp, lane, meta) {
+    const mStarter = (meta && meta.starter && meta.starter.ids) ? meta.starter.ids : (lane === 'jungle' ? [1102, 2003] : (lane === 'support' ? [3865, 2003] : (hero.dmg === 'ap' ? [1056, 2003] : [1055, 2003])));
+    const mBoots = (meta && meta.boots && meta.boots.ids) ? meta.boots.ids : (hero.dmg === 'ap' ? [3020] : (hero.cls === 'marksman' ? [3006] : [3047]));
+    const mCore = (meta && meta.core && meta.core[0] && meta.core[0].ids) ? meta.core[0].ids.slice(0, 3) : [];
+    const mFourth = (meta && meta.fourth) ? meta.fourth.slice(0, 3) : [];
+
+    const isAp = hero.dmg === 'ap' || (hero.dmg !== 'ad' && ['burst', 'battle', 'poke', 'magesup'].includes(hero.cls));
+    const isTank = hero.cls === 'tank' || hero.cls === 'vanguard';
+    const isAdc = hero.cls === 'marksman';
+    const isAssassin = hero.cls === 'assassin' || (hero.id === 'Jayce' && lane !== 'support');
+    const isSup = lane === 'support';
+    const oppAp = opp && opp.dmg === 'ap';
+    const oppCC = opp && (HEAVY_CC_CHAMPS.has(opp.id) || ['vanguard', 'catcher'].includes(opp.cls));
+    const oppHeal = opp && HEAL_CHAMPS.has(opp.id);
+    const meleeVsRanged = opp && lane !== 'jungle' && lane !== 'support' && !isRanged(hero) && isRanged(opp);
+
+    // 顺风压制：优先进攻鞋 + 高伤害滚雪球件
+    const first = mCore[0];
+    let aheadBoots = mBoots;
+    let aheadCore = mCore.slice();
+    let aheadFourth = mFourth.slice();
+    if (isSup) {
+      aheadBoots = [3158];
+      aheadFourth = [3089, 4645, 3135].filter(() => isAp);
+      if (!aheadFourth.length) aheadFourth = [3050, 3190, 2065];
+    } else if (isAp) {
+      aheadBoots = [3020];
+      aheadCore = [first || 6653, 4645, 3089];
+      aheadFourth = [3135, 3157, 4646];
+    } else if (isAdc) {
+      aheadBoots = [3006];
+      aheadCore = [first || 3032, 3031, 3036];
+      aheadFourth = [3072, 3085, 3046];
+    } else if (isAssassin) {
+      aheadBoots = [3158];
+      aheadCore = [first || 3142, 6694, 3814];
+      aheadFourth = [6697, 6699, 6333];
+    } else if (isTank) {
+      aheadBoots = [3009];
+      aheadCore = [first || 3084, 3742, 4401];
+      aheadFourth = [3075, 2502, 3065];
+    } else {
+      aheadBoots = [3006];
+      aheadCore = [first || 6631, 3071, 6333];
+      aheadFourth = [6610, 3053, 3161];
+    }
+    const dedupe = arr => arr.filter((x, i) => x && arr.indexOf(x) === i).slice(0, 3);
+    aheadCore = dedupe(aheadCore);
+    if (aheadCore.length < 3 && mCore.length) aheadCore = dedupe(aheadCore.concat(mCore));
+
+    // 逆风抗压：根据对手伤害类型、控制与回复动态换装
+    const behindStarter = meleeVsRanged ? [1054, 2003] : mStarter;
+    const behindBoots = (oppAp || oppCC) ? [3111] : [3047];
+    let behindCore = [first || (isAp ? 6653 : (isTank ? 3068 : 6631))];
+    let antiItem = null;
+    if (oppHeal) antiItem = isTank ? 3076 : (isAp ? 3916 : 3123);
+    if (isAp) {
+      behindCore.push(oppAp ? 3102 : 3157, 3116);
+      if (antiItem) behindCore.splice(2, 0, antiItem);
+    } else if (isAdc) {
+      behindCore.push(oppAp ? 3156 : 3072, 3026);
+    } else if (isTank) {
+      behindCore.push(oppAp ? 2504 : 3143, oppHeal ? 3075 : 3065);
+    } else if (isSup) {
+      behindCore.push(3190, 3109);
+    } else {
+      behindCore.push(oppAp ? 3156 : 6333, 3053);
+    }
+    behindCore = dedupe(behindCore);
+    const behindFourth = dedupe([antiItem, oppAp ? 4401 : 3143, 3026, 3157, 3053].filter(Boolean));
+
+    return {
+      even: {
+        label: '均势主流',
+        note: meta && !meta._src ? 'OP.GG 铂金+ 玩家高频主流出装与胜率' : '当前分路常规主流参考',
+        starter: meta && meta.starter ? meta.starter : { ids: mStarter },
+        boots: meta && meta.boots ? meta.boots : { ids: mBoots },
+        core: (meta && meta.core && meta.core[0]) ? meta.core[0] : { ids: mCore },
+        fourth: mFourth
+      },
+      ahead: {
+        label: '顺风压制',
+        note: `扩大雪球优先进攻鞋与输出成装，把 ${hero.name} 的优势尽快转化为推进与控资源`,
+        starter: { ids: mStarter },
+        boots: { ids: aheadBoots },
+        core: { ids: aheadCore },
+        fourth: dedupe(aheadFourth.filter(id => !aheadCore.includes(id)))
+      },
+      behind: {
+        label: '逆风抗压',
+        note: opp
+          ? `针对 ${opp.name}（${oppAp ? '魔法' : '物理'}${oppCC ? ' · 强控' : ''}${oppHeal ? ' · 高回复' : ''}）切换保命防装${antiItem ? '并提前补重伤小件' : ''}`
+          : '优先补抗性鞋与保命装备稳住团战容错',
+        starter: { ids: behindStarter },
+        boots: { ids: behindBoots },
+        core: { ids: behindCore },
+        fourth: dedupe(behindFourth.filter(id => !behindCore.includes(id)))
+      }
+    };
+  }
+
   window.LOL_ENGINE = {
     analyze, champions: D.champions, champMap: CHAMP_MAP, classes: K.classes, lanes: K.lanes, dmgText: DMG_TEXT,
     version: D.version, classOrder: CLASS_ORDER, levels: LEVELS, phaseLabel, patchFor, patchList, isSupportChamp, laneDefault, laneOrder: LANE_ORDER,
-    recallForItem, activeItem, activeSumms, laneSpikes
+    recallForItem, activeItem, activeSumms, laneSpikes, adaptRunesForMatchup, buildSituationalBuilds
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = window.LOL_ENGINE;
 })();

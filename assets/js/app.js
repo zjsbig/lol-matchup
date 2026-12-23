@@ -68,7 +68,7 @@
     if (metaLoadPromise) return metaLoadPromise;
     metaLoadPromise = new Promise(resolve => {
       const s = document.createElement('script');
-      s.src = 'assets/js/data/meta.js?v=17';
+      s.src = 'assets/js/data/meta.js?v=19';
       s.onload = () => resolve(window.LOL_META || null);
       s.onerror = () => resolve(null);
       document.body.appendChild(s);
@@ -82,10 +82,34 @@
   const TIER_LABEL = ['T0', 'T1', 'T2', 'T3', 'T4', 'T5'];
   const TIER_DESC = ['版本断层第一', '版本强势', '版本可用', '中规中矩', '偏弱', '版本弱势'];
   function pctTxt(v) { return v == null ? '—' : (v * 100).toFixed(1) + '%'; }
+  const SHARD_META = {
+    '5005': { n: '攻速', v: '+10%', ic: '⚡', cls: 'atk' },
+    '5008': { n: '自适应之力', v: '+9', ic: '◆', cls: 'flex' },
+    '5007': { n: '技能急速', v: '+8', ic: '◷', cls: 'haste' },
+    '5010': { n: '移速', v: '+2%', ic: '»', cls: 'ms' },
+    '5011': { n: '固定生命', v: '+65', ic: '♥', cls: 'hp' },
+    '5013': { n: '韧性抗减速', v: '+10%', ic: '◈', cls: 'ten' },
+    '5001': { n: '成长生命', v: '+10~180', ic: '✚', cls: 'hp' },
+    '5002': { n: '护甲', v: '+6', ic: '🛡', cls: 'def' },
+    '5003': { n: '魔抗', v: '+8', ic: '✧', cls: 'def' }
+  };
+  function renderShardsHtml(shards, changedIdxs) {
+    const arr = (shards && shards.length === 3 ? shards : ['5008', '5008', '5001']).map(String);
+    const chSet = new Set(changedIdxs || []);
+    return `<div class="shard-row" aria-label="三个属性小符文">
+      <span class="shard-label">小符文</span>
+      ${arr.map((id, idx) => {
+        const sm = SHARD_META[id] || { n: runeName(id) || '自适应', v: '', ic: '◆', cls: 'flex' };
+        return `<span class="shard-chip shard-chip--${sm.cls}${chSet.has(idx) ? ' is-adapted' : ''}" title="第 ${idx + 1} 行属性小符文：${esc(sm.n)} ${esc(sm.v)}"><i>${sm.ic}</i><b>${esc(sm.n)}</b>${sm.v ? `<small>${esc(sm.v)}</small>` : ''}</span>`;
+      }).join('')}
+    </div>`;
+  }
+  function fmtGames(g) { return g == null ? '' : Number(g).toLocaleString('en-US') + ' 场'; }
   function safeWinTxt(win, games) {
     if (win == null) return '—';
-    if (games != null && games < 100) return `样本不足（${games} 场）`;
-    return games != null ? `${pctTxt(win)}（${games} 场）` : pctTxt(win);
+    if (games != null && games < 30) return `样本不足（${games} 场）`;
+    if (games != null && games < 100) return `${pctTxt(win)}（小样本 ${games} 场）`;
+    return games != null ? `${pctTxt(win)}（${fmtGames(games)}）` : pctTxt(win);
   }
   function multiSourceLinks(id, lane) {
     const slug = String(id || '').toLowerCase();
@@ -220,9 +244,15 @@
   const $$ = sel => Array.from(document.querySelectorAll(sel));
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-  const state = { me: null, foe: null, meSup: null, foeSup: null, laneOverride: null, playstyle: 'safe', showcase: { me: null, foe: null } };
+  const state = {
+    me: null, foe: null, meSup: null, foeSup: null,
+    laneOverride: null, playstyle: 'safe',
+    buildMode: { me: 'even', foe: 'even' },
+    runeMode: { me: 'adapt', foe: 'adapt' },
+    showcase: { me: null, foe: null }
+  };
   const pickerState = { side: 'me', lane: 'all', cls: 'all', query: '', limit: 36 };
-  let detailState = { id: null, ctx: null };
+  let detailState = { id: null, ctx: null, lane: null };
   let pickerOpen = false, detailOpen = false;
   let toastTimer = null;
 
@@ -379,6 +409,22 @@
     artMe.className = 'stage-art stage-art--me ' + (state.me ? 'is-picked is-tinted-me' : 'is-idle');
     artFoe.className = 'stage-art stage-art--foe ' + (state.foe ? 'is-picked is-tinted-foe' : 'is-idle');
     stage.classList.toggle('is-duel', !!(state.me && state.foe));
+    // 封面级加载界面立绘预览（官方居中竖图，100% 不裁脸、不消失）
+    const pMeImg = $('#portrait-me-img'), pFoeImg = $('#portrait-foe-img');
+    const pMeName = $('#portrait-me-name'), pFoeName = $('#portrait-foe-name');
+    const pMeTag = $('#portrait-me-tag'), pFoeTag = $('#portrait-foe-tag');
+    if (pMeImg && pickMe) {
+      if (pMeImg.getAttribute('src') !== loadingUrl(pickMe.id)) pMeImg.src = loadingUrl(pickMe.id);
+      pMeImg.alt = pickMe.name;
+      if (pMeName) pMeName.textContent = pickMe.name;
+      if (pMeTag) pMeTag.textContent = state.me ? '我方已选' : '示例预览 · 点击选人';
+    }
+    if (pFoeImg && pickFoe) {
+      if (pFoeImg.getAttribute('src') !== loadingUrl(pickFoe.id)) pFoeImg.src = loadingUrl(pickFoe.id);
+      pFoeImg.alt = pickFoe.name;
+      if (pFoeName) pFoeName.textContent = pickFoe.name;
+      if (pFoeTag) pFoeTag.textContent = state.foe ? '对手已选' : '示例预览 · 点击选人';
+    }
     applyArtFocus('me', pickMe.id);
     applyArtFocus('foe', pickFoe.id);
     requestAnimationFrame(() => { applyArtFocus('me', pickMe.id); applyArtFocus('foe', pickFoe.id); });
@@ -396,27 +442,28 @@
       const spikes = (champ.sp || []).map(s => `<span class="pill ${isFoe ? 'pill--red' : ''}">L${s.lv} ${esc(s.t)}</span>`).join('');
       const lanePills = champ.lanes.slice(0, 2).map(l => `<span class="pill pill--gold">${K.lanes[l]}</span>`).join('');
       const patch = E.patchFor(champ.id);
-      const patchPill = patch ? `<span class="pill pill--gold">${E.patchList().patch} 更新公告有改动</span>` : '';
+      const patchPill = patch ? `<span class="pill pill--gold">${E.patchList().patch} 改动</span>` : '';
       info.innerHTML = `
-        <div class="side-info-head">
-          <img class="side-info-icon" src="${iconUrl(champ.id)}" alt="${esc(champ.name)}" loading="lazy" onerror="this.style.display='none'">
-          <div class="side-info-id">
-            <span class="side-info-tag">${isFoe ? '对线英雄 · 对手选择' : '我方英雄 · 我的选择'}</span>
-            <div class="side-info-name">${esc(champ.name)}</div>
-            <div class="side-info-title">${esc(champ.title)}</div>
+        <div class="side-info-card">
+          <img class="side-info-portrait" src="${loadingUrl(champ.id)}" alt="${esc(champ.name)}" loading="eager" ${fallbackAttr(champ.id)}>
+          <div class="side-info-main">
+            <div class="side-info-id">
+              <span class="side-info-tag">${isFoe ? '对线英雄 · 对手选择' : '我方英雄 · 我的选择'}</span>
+              <div class="side-info-name">${esc(champ.name)} <small class="side-info-title">${esc(champ.title)}</small></div>
+            </div>
+            <div class="side-info-pills">
+              ${lanePills}
+              <span class="pill ${isFoe ? 'pill--red' : ''}">${cls.name}</span>
+              <span class="pill pill--muted">${DMG_TEXT[champ.dmg] || ''}伤害</span>
+              ${patchPill}
+              ${spikes}
+            </div>
+            <button class="side-info-change" type="button" data-change="${side}">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.6-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.6 5.6L4 16M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              更换英雄
+            </button>
           </div>
-        </div>
-        <div class="side-info-pills">
-          ${lanePills}
-          <span class="pill ${isFoe ? 'pill--red' : ''}">${cls.name}</span>
-          <span class="pill pill--muted">${DMG_TEXT[champ.dmg] || ''}伤害</span>
-          ${patchPill}
-        </div>
-        <div class="side-info-pills">${spikes}</div>
-        <button class="side-info-change" type="button" data-change="${side}">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.6-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.6 5.6L4 16M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          更换英雄
-        </button>`;
+        </div>`;
       void lvNow;
     });
 
@@ -645,12 +692,97 @@
     if (!detailOpen) document.body.style.overflow = '';
   }
 
-  /* ---------------- 英雄详情 ---------------- */
+  /* ---------------- 英雄详情（清爽分路 Tabs · 全分路独立教学 · 去除臃肿旧静态块） ---------------- */
   function renderDetail(id) {
     const c = E.champMap[id];
     if (!c) return;
     const cls = K.classes[c.cls];
     const patch = E.patchFor(id);
+    const M = getMeta();
+    const mChamp = M && M.champions && M.champions[c.id];
+    const posToLane = { top: 'top', jungle: 'jungle', mid: 'mid', adc: 'bot', support: 'support' };
+    // 合并该英雄所有参与的分路（c.lanes + META 中出现的全部位置）
+    const laneSet = [];
+    (c.lanes || []).forEach(l => { if (LANE_ORDER.includes(l) && !laneSet.includes(l)) laneSet.push(l); });
+    if (mChamp) {
+      ['top', 'jungle', 'mid', 'adc', 'support'].forEach(p => {
+        const l = posToLane[p];
+        if (mChamp[p] && !laneSet.includes(l)) laneSet.push(l);
+      });
+    }
+    if (!laneSet.length) laneSet.push('top');
+    const activeLane = (detailState.lane && laneSet.includes(detailState.lane)) ? detailState.lane : laneSet[0];
+    detailState.lane = activeLane;
+    const posKey = META_POS[activeLane] || activeLane;
+    const m = mChamp && mChamp[posKey] ? mChamp[posKey] : null;
+    const fbRune = (window.LOL_RUNES_FALLBACK && window.LOL_RUNES_FALLBACK.get(c, activeLane)) || null;
+    const runeData = (m && m.rune) ? m.rune : fbRune;
+    const dItemChip = iid => { const n = itemName(iid); return `<span class="item-chip" title="${esc(n)}"><img src="${ddItemIcon(iid)}" alt="${esc(n)}" loading="lazy" ${imgErrAttr}><em>${esc(n)}</em></span>`; };
+    const laneTabsHtml2 = `<div class="detail-lane-tabs" role="tablist" aria-label="切换英雄分路">
+      ${laneSet.map(l => {
+        const pk = META_POS[l] || l;
+        const hasM = !!(mChamp && mChamp[pk] && !mChamp[pk]._src);
+        return `<button type="button" class="detail-lane-tab${l === activeLane ? ' active' : ''}" data-detail-lane="${l}" role="tab" aria-selected="${l === activeLane}">${LANE_ICON[l] || '◈'} ${esc(K.lanes[l])}${hasM ? `<small>${TIER_LABEL[mChamp[pk].tier] || ''}</small>` : ''}</button>`;
+      }).join('')}
+    </div>`;
+
+    const ps = runeData ? styleInfo(runeData.ps) : null;
+    const ss = runeData ? styleInfo(runeData.ss) : null;
+    const runeMetaLine = (rd) => {
+      if (!rd) return '';
+      if (rd._fallback) return '站内推荐模板';
+      const parts = ['OP.GG 铂金+'];
+      if (rd.pick != null) parts.push(`登场 ${pctTxt(rd.pick)}`);
+      if (rd.win != null) parts.push(`胜率 ${safeWinTxt(rd.win, rd.games)}`);
+      return parts.join(' · ');
+    };
+    const runeBlock = runeData ? `<div class="detail-sub">
+      <div class="detail-sub-k">符文配置 <small>${runeMetaLine(runeData)}</small></div>
+      <div class="rune-line">
+        ${ps ? `<span class="rune-style">${ps.i ? `<img src="${ddRuneIcon(ps.i)}" alt="" loading="lazy" ${imgErrAttr}>` : ''}${esc(ps.n)}</span>` : ''}
+        ${ps && ss ? '<span class="rune-plus">＋</span>' : ''}
+        ${ss ? `<span class="rune-style rune-style--sub">${ss.i ? `<img src="${ddRuneIcon(ss.i)}" alt="" loading="lazy" ${imgErrAttr}>` : ''}${esc(ss.n)}</span>` : ''}
+      </div>
+      <div class="rune-chips">${(runeData.ids || []).map(rid => { const n = runeName(rid), ic = runeIconPath(rid); return n ? `<span class="rune-chip">${ic ? `<img src="${ic}" alt="${esc(n)}" loading="lazy" ${imgErrAttr}>` : ''}${esc(n)}</span>` : ''; }).join('')}</div>
+      ${renderShardsHtml(runeData.shards, [])}
+    </div>` : '';
+
+    const sumKeys = (m && m.spells && m.spells[0] && m.spells[0].s)
+      ? m.spells[0].s
+      : (activeLane === 'jungle' ? ['SummonerFlash', 'SummonerSmite'] : (activeLane === 'bot' ? ['SummonerFlash', 'SummonerBarrier'] : (activeLane === 'support' ? ['SummonerFlash', 'SummonerDot'] : ['SummonerFlash', 'SummonerTeleport'])));
+    const spellBlock = `<div class="detail-sub">
+      <div class="detail-sub-k">召唤师技能与加点</div>
+      <div class="detail-inline-row">
+        <div class="spell-chips">${sumKeys.map(k => `<span class="spell-chip"><img src="${ddSpellIcon(k)}" alt="" loading="lazy" ${imgErrAttr}><b>${esc(spellName(k))}</b></span>`).join('')}</div>
+        ${m && m.skill ? `<span class="detail-skill-txt">主升 <b>${esc((m.skill.max || '').split(' > ').join(' › '))}</b> · 前三级 <em>${esc(m.skill.first3 || '')}</em></span>` : `<span class="detail-skill-txt">${esc(laneSummonTxt(c, m, activeLane))}</span>`}
+      </div>
+    </div>`;
+
+    const buildBlock = (() => {
+      const sit = E.buildSituationalBuilds ? E.buildSituationalBuilds(c, null, activeLane, m) : null;
+      const ev = sit ? sit.even : null;
+      if (ev && ev.core && ev.core.ids && ev.core.ids.length) {
+        return `<div class="detail-sub">
+          <div class="detail-sub-k">${esc(K.lanes[activeLane])}主流出装 <small>${m && !m._src ? 'OP.GG 铂金+' : (m && m._src ? m._src + ' 综合补全' : '常规分路参考')}</small></div>
+          <div class="item-icons">
+            ${ev.starter.ids.map(dItemChip).join('')}
+            <span class="item-arrow">→</span>
+            ${ev.boots.ids.map(dItemChip).join('')}
+            <span class="item-arrow">→</span>
+            ${ev.core.ids.map(dItemChip).join('')}
+          </div>
+          ${ev.fourth && ev.fourth.length ? `<div class="detail-fourth">备选：${ev.fourth.map(iid => esc(itemName(iid))).filter(Boolean).join(' / ')}</div>` : ''}
+        </div>`;
+      }
+      const st = laneStartInfo(c, null, activeLane);
+      const fbCore = c.core || laneCoreItems(c, null, 3).join(' → ');
+      return `<div class="detail-sub"><div class="detail-sub-k">${esc(K.lanes[activeLane])}出装参考 <small>副分路通用模板</small></div><p class="og-nodata">${esc(st.n)} → ${esc(fbCore)}</p></div>`;
+    })();
+
+    const statsBar = m && !m._src
+      ? `<div class="detail-stats-bar"><span class="og-tier og-tier--${m.tier}">${TIER_LABEL[m.tier] || 'T?'}</span><span>同位置第 <b>${m.rank || '—'}</b> 名</span><span>胜率 <b>${pctTxt(m.win)}</b></span><span>登场 <b>${pctTxt(m.pick)}</b></span><span>禁用 <b>${pctTxt(m.ban)}</b></span></div>`
+      : `<div class="detail-stats-bar"><span class="pill pill--muted">${m && m._src ? esc(m._src) + ' 副分路补全' : esc(K.lanes[activeLane]) + '教学参考'}</span><span>射程 <b>${c.range}</b></span><span>定位 <b>${cls.name}</b></span></div>`;
+
     const lvCells = E.levels.map((L, i) => {
       const isSp = (c.sp || []).some(s => s.lv === L.lv);
       return `<div class="detail-lv-item${isSp ? ' is-spike' : ''}">
@@ -658,38 +790,16 @@
         <div class="detail-lv-bar"><i style="width:${powerOf(c, i)}%"></i></div>
       </div>`;
     }).join('');
-    const spHtml = (c.sp || []).map(s => `<div class="detail-sp-item"><b>L${s.lv} ${esc(s.t)}</b>${esc(s.d)}</div>`).join('');
-    const b = c.build;
     const patchHtml = patch ? `
-      <div class="detail-sec"><h4>版本更新公告 <small>${esc(E.patchList().patch)} 版本 · 该英雄改动</small></h4>
+      <div class="detail-sec"><h4>版本改动 <small>${esc(E.patchList().patch)}</small></h4>
         <div class="detail-patch">
           ${patch.changes.map(ch => `<div class="patch-change"><i class="d-${ch.dir}">${DIR_ICON[ch.dir] || '•'}</i><span><b>${esc(ch.abilityZh || ch.ability)}</b>${esc(ch.textZh || ch.text)}</span></div>`).join('')}
         </div>
       </div>` : '';
-    const M = getMeta();
-    const mChamp = M && M.champions && M.champions[c.id];
-    const dItemChip = id => { const n = itemName(id); return `<span class="item-chip" title="${esc(n)}"><img src="${ddItemIcon(id)}" alt="${esc(n)}" loading="lazy" ${imgErrAttr}><em>${esc(n)}</em></span>`; };
-    const metaHtml = mChamp ? `<div class="detail-sec">
-      <h4>OP.GG 分路统计与主流配置 <small>${esc(M.region)} · ${esc(M.tier)} · ${esc(UNIFIED_VER)} · 按分路列出</small></h4>
-      <div class="detail-og">
-        ${['top', 'jungle', 'mid', 'adc', 'support'].filter(p => mChamp[p]).map(p => {
-          const m = mChamp[p];
-          const runeTxt = m.rune ? (m.rune.ids || []).map(id => runeName(id)).filter(Boolean).join(' / ') : '';
-          return `<div class="detail-og-row">
-            <div class="detail-og-pos"><b>${POS_ZH[p]}</b><span class="og-tier og-tier--${m.tier}">${TIER_LABEL[m.tier] || 'T?'}</span><small>同位置第 ${m.rank || '—'} 名</small></div>
-            <div class="detail-og-stats"><span>胜率 <b>${pctTxt(m.win)}</b></span><span>登场率 <b>${pctTxt(m.pick)}</b></span><span>禁用率 <b>${pctTxt(m.ban)}</b></span></div>
-            <div class="detail-og-info">
-              ${runeTxt ? `<div class="detail-og-line"><span>符文</span><b>${esc(runeTxt)}</b></div>` : ''}
-              ${m.spells && m.spells[0] ? `<div class="detail-og-line"><span>召唤师技能</span><span class="spell-chips">${m.spells[0].s.map(k => `<span class="spell-chip"><img src="${ddSpellIcon(k)}" alt="" loading="lazy" onerror="this.style.display='none'"><b>${esc(spellName(k))}</b></span>`).join('')}</span></div>` : ''}
-              ${m.skill ? `<div class="detail-og-line"><span>技能加点</span><b>主升 ${esc((m.skill.max || '').split(' > ').join(' › '))} · 前三级 ${esc(m.skill.first3 || '')}</b></div>` : ''}
-              ${(m.starter || m.boots || m.core) ? `<div class="detail-og-line"><span>出装</span><div class="item-icons">${(m.starter ? m.starter.ids : []).map(dItemChip).join('')}<span class="item-arrow">→</span>${(m.boots ? m.boots.ids : []).map(dItemChip).join('')}<span class="item-arrow">→</span>${(m.core && m.core[0] ? m.core[0].ids : []).map(dItemChip).join('')}</div></div>` : ''}
-            </div>
-          </div>`;
-        }).join('')}
-      </div>
-    </div>` : '';
+
     $('#detail-body').innerHTML = `
       <div class="detail-hero" style="background-image:url('${splashUrl(c.id)}')">
+        <img class="detail-hero-portrait" src="${loadingUrl(c.id)}" alt="${esc(c.name)}" ${fallbackAttr(c.id)}>
         <div class="detail-hero-in">
           <div class="detail-name" id="detail-name">${esc(c.name)}</div>
           <div class="detail-title">${esc(c.title)}</div>
@@ -697,44 +807,28 @@
             ${c.lanes.map(l => `<span class="pill pill--gold">${K.lanes[l]}</span>`).join('')}
             <span class="pill">${cls.name}</span>
             <span class="pill pill--muted">${DMG_TEXT[c.dmg] || ''}伤害</span>
-            <span class="pill pill--muted">射程 ${c.range}</span>
-            ${c.curated ? '<span class="pill pill--gold">✦ 精选画像</span>' : ''}
-            ${patch ? `<span class="pill pill--gold">${esc(E.patchList().patch)} 更新公告有改动</span>` : ''}
+            ${patch ? `<span class="pill pill--gold">${esc(E.patchList().patch)} 改动</span>` : ''}
           </div>
         </div>
       </div>
       <div class="detail-body">
         <div class="detail-sec">
-          <h4>分等级 1v1 强度 <small>L1 / L2 / L3 / L6 / L11 / L16 · ★ 为质变等级</small></h4>
+          <h4>分路符文与出装教学 <small>覆盖该英雄参与的全部 ${laneSet.length} 个分路</small></h4>
+          ${laneTabsHtml2}
+          <div class="detail-lane-card">
+            ${statsBar}
+            ${runeBlock}
+            ${spellBlock}
+            ${buildBlock}
+            ${multiSourceLinks(c.id, activeLane)}
+          </div>
+        </div>
+        <div class="detail-sec">
+          <h4>核心要点与强度节奏 <small>L1–L16 · ★ 为质变等级</small></h4>
           <div class="detail-lv">${lvCells}</div>
-          <div class="detail-sp">${spHtml}</div>
-        </div>
-        ${metaHtml}
-        <div class="detail-sec">
-          <h4>英雄通用出装画像 <small>非分路推荐：仅作英雄通用参考${c.lanes.includes('jungle') ? '（打野英雄请以上方 OP.GG 打野推荐或对位报告 03 配置为准，打野不买多兰）' : '；实战请以上方 OP.GG 分路推荐或对位报告 03 配置为准'}</small></h4>
-          <div class="detail-build">
-            <div class="build-col">
-              <div class="build-col-title"><span>Ⅰ</span>出门装</div>
-              <div class="build-item"><div class="build-item-n">${esc(b.start.n)}</div><div class="build-item-d">${esc(b.start.d)}</div></div>
-              <div class="build-col-title" style="margin-top:12px"><span>Ⅱ</span>第一次回家小件</div>
-              <div class="build-item"><div class="build-item-n">${esc(b.recall.n)}</div><div class="build-item-d">${esc(b.recall.d)}</div></div>
-              <div class="boots-line"><b>鞋子：</b>${esc(b.boots)}</div>
-            </div>
-            <div class="build-col">
-              <div class="build-col-title"><span>★</span>成装顺序 · 装备质变点</div>
-              ${b.core.map((it, i) => `<div class="build-item${i === 0 ? ' build-item--spike' : ''}"><div class="build-item-n">${esc(it.n)}${i === 0 ? '<span class="build-item-tag">质变点</span>' : ''}</div><div class="build-item-d">${esc(it.d)}</div></div>`).join('')}
-            </div>
-          </div>
-          <div class="counter-grid">
-            ${[['vsAd', '针对高 AD / 普攻'], ['vsAp', '针对高 AP'], ['vsCC', '针对强控制'], ['vsHeal', '针对高回复']].map(([k, label]) => `<div class="counter-card"><div class="counter-k">${label}</div><div class="counter-n">${esc(b[k].n)}</div><div class="counter-d">${esc(b[k].d)}</div></div>`).join('')}
-          </div>
-        </div>
-        <div class="detail-sec">
-          <h4>对线技巧 <small>本命要点 · 核心连招 · 召唤师技能</small></h4>
-          <ul class="detail-list">
-            ${(c.tips || []).map(t => `<li><span>${esc(t)}</span></li>`).join('')}
+          <ul class="detail-list" style="margin-top:10px">
+            ${(c.tips || []).slice(0, 4).map(t => `<li><span>${esc(t)}</span></li>`).join('')}
             <li><span><b style="color:var(--gold-2)">核心连招：</b>${esc(c.combo || '—')}</span></li>
-            <li><span><b style="color:var(--gold-2)">推荐召唤师技能：</b>${esc(c.sum || '闪现 + 引燃/传送')} · <b style="color:var(--gold-2)">参考出装：</b>${esc(c.core || '—')}</span></li>
           </ul>
         </div>
         ${patchHtml}
@@ -752,7 +846,7 @@
 
   function openDetail(id, ctx) {
     if (!E.champMap[id]) return;
-    detailState = { id, ctx: ctx || (pickerOpen ? pickerState.side : null) };
+    detailState = { id, ctx: ctx || (pickerOpen ? pickerState.side : null), lane: state.laneOverride || null };
     renderDetail(id);
     detail.hidden = false;
     detailOpen = true;
@@ -1053,10 +1147,12 @@
     const lvChip = (x, isFoe) => `<span class="chip${isFoe ? ' chip--foe' : ''}" title="当前分路强度对比 ${x.aPow}:${x.bPow}">${x.short} ${esc(x.who.replace(A.name + ' ', '').replace(B.name + ' ', ''))} ${x.aPow}:${x.bPow}</span>`;
     const hasDirectSample = !!r.hasReliableOpgg;
     const oddsSourceTxt = hasDirectSample
-      ? `OP.GG 翡翠+ 真实直接对位胜率 ${pctTxt(r.directOpgg.win)}（样本 ${r.directOpgg.games} 场）`
-      : (r.directOpgg && r.directOpgg.games > 0
-        ? `OP.GG 直接样本仅 ${r.directOpgg.games} 场（低于 100 场统计门槛），以下为五档定性倾向，不展示胜率百分比`
-        : 'OP.GG 暂无直接对位样本，以下为基于英雄机制的五档定性倾向，不展示胜率百分比');
+      ? `OP.GG 铂金+ 真实直接对位胜率 ${pctTxt(r.directOpgg.win)}（样本 ${fmtGames(r.directOpgg.games)}）`
+      : (r.directOpgg && r.directOpgg.games >= 30
+        ? `OP.GG 铂金+ 直接样本 ${r.directOpgg.games} 场（小样本 ${pctTxt(r.directOpgg.win)}，未满 100 场仅作辅助参考）`
+        : (r.directOpgg && r.directOpgg.games > 0
+          ? `OP.GG 直接样本仅 ${r.directOpgg.games} 场（低于 30 场统计底线），以下为五档定性倾向，不展示胜率百分比`
+          : 'OP.GG 暂无直接对位样本，以下为基于英雄机制的五档定性倾向，不展示胜率百分比'));
 
     // SVG 1–16 级双方强度走势折线图
     const buildCurveSvg = (levels, nameA, nameB) => {
@@ -1160,9 +1256,9 @@
     const metaLabel = M ? `${M.region} · ${M.tier} · ${UNIFIED_VER}` : UNIFIED_VER;
     const ogCard = (c, m, isFoe) => {
       const cls = 'og-card' + (isFoe ? ' og-card--foe' : '');
-      if (!m || m._src) return `<div class="${cls}">
-        <div class="og-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy" ${imgErrAttr}><div><b>${esc(c.name)}</b><span>${esc(r.laneName)} · ${m && m._src ? esc(m._src) + ' 副分路补全' : 'OP.GG 暂无该分路大样本'}</span></div></div>
-        <p class="og-nodata">${m && m._src ? `OP.GG 暂缺 ${esc(c.name)} 的${esc(r.laneName)}榜单排名，下方 03 配置已自动接入 ${esc(m._src)} 主流打法补全；也可直接前往多平台查看实时大数据：` : `OP.GG 在${esc(r.laneName)}位置暂无 ${esc(c.name)} 的足够样本；建议通过下方多平台实时查证（LoLalytics 对冷门/副分路样本最全）：`}</p>
+      if (!m || m._src || m.win == null) return `<div class="${cls}">
+        <div class="og-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy" ${imgErrAttr}><div><b>${esc(c.name)}</b><span>${esc(r.laneName)} · ${m && m._src ? esc(m._src) + ' 副分路补全' : (m ? 'OP.GG 铂金+ 详情构建已接入（总榜样本暂缺）' : 'OP.GG 暂无该分路大样本')}</span></div></div>
+        <p class="og-nodata">${m && m._src ? `OP.GG 暂缺 ${esc(c.name)} 的${esc(r.laneName)}榜单排名，下方 03 配置已自动接入 ${esc(m._src)} 主流打法补全；也可直接前往多平台查看实时大数据：` : (m ? `OP.GG 铂金+ 总榜暂未列出 ${esc(c.name)} ${esc(r.laneName)}排名，但下方 03 符文/出装与 04 对位胜率已完整接入。更多细分数据可查：` : `OP.GG 在${esc(r.laneName)}位置暂无 ${esc(c.name)} 的足够样本；建议通过下方多平台实时查证：`)}</p>
         ${multiSourceLinks(c.id, r.lane)}</div>`;
       const pos = POS_ZH[m._pos] || '';
       const stat = (label, val) => `<div class="og-stat"><span class="og-stat-k">${label}</span><div class="og-bar"><i style="width:${Math.max(4, Math.min(100, (val || 0) * 100))}%"></i></div><b>${pctTxt(val)}</b></div>`;
@@ -1185,9 +1281,11 @@
       <div class="og-duel">${ogCard(A, mA, false)}${ogCard(B, mB, true)}</div>
     </section>`;
 
-    /* ---------- 03 本局配置：符文 / 召唤师技能 / 加点 / 出装 ---------- */
+    /* ---------- 03 本局配置：动态对位符文（含 3 小符文） / 召唤师技能 / 加点 / 局势三态出装 ---------- */
     const setupCard = (c, m, isFoe, roleTag, lane) => {
       const ln = lane || r.lane;
+      const sideKey = isFoe ? 'foe' : 'me';
+      const opp = isFoe ? A : B;
       const cls = 'setup-card ' + (isFoe ? 'setup-card--foe' : 'setup-card--me');
       const headSpan = m
         ? (m._src
@@ -1195,68 +1293,91 @@
           : `${esc(POS_ZH[m._pos] || '')} · ${TIER_LABEL[m.tier] || ''} · 胜率 ${pctTxt(m.win)}`)
         : `${esc(POS_ZH[META_POS[ln]] || K.lanes[ln] || '')} · 通用分路参考`;
       const headBase = `<div class="setup-card-head"><img src="${iconUrl(c.id)}" alt="${esc(c.name)}" loading="lazy"><div><b>${esc(c.name)}</b><span>${headSpan}</span></div><span class="setup-side-tag">${roleTag || (isFoe ? '对线英雄' : '我方英雄')}</span></div>`;
-      const buildRunesBlock = (runeData) => {
-        if (!runeData) return '';
+
+      const fallbackRune = (window.LOL_RUNES_FALLBACK && window.LOL_RUNES_FALLBACK.get(c, ln)) || null;
+      const adaptPack = E.adaptRunesForMatchup ? E.adaptRunesForMatchup(c, opp, ln, m, fallbackRune) : null;
+      const rMode = (state.runeMode && state.runeMode[sideKey]) === 'base' ? 'base' : 'adapt';
+      const buildRunesBlock = () => {
+        if (!adaptPack) return '';
+        const showAdapted = rMode === 'adapt' && adaptPack.isAdapted;
+        const runeData = showAdapted ? adaptPack.adapted : adaptPack.base;
+        const chIds = new Set(showAdapted ? adaptPack.changedIds : []);
+        const chShards = showAdapted ? adaptPack.changedShards : [];
         const ps = styleInfo(runeData.ps), ss = styleInfo(runeData.ss);
-        const chips = (runeData.ids || []).map(id => {
-          const n = runeName(id), ic = runeIconPath(id);
-          return n ? `<span class="rune-chip">${ic ? `<img src="${ic}" alt="${esc(n)}" loading="lazy" ${imgErrAttr}>` : ''}${esc(n)}</span>` : '';
+        const chips = (runeData.ids || []).map(rid => {
+          const n = runeName(rid), ic = runeIconPath(rid);
+          return n ? `<span class="rune-chip${chIds.has(String(rid)) ? ' is-adapted' : ''}">${ic ? `<img src="${ic}" alt="${esc(n)}" loading="lazy" ${imgErrAttr}>` : ''}${esc(n)}</span>` : '';
         }).join('');
         const subMeta = runeData._fallback
-          ? '推荐符文模板（非 OP.GG 实时样本）'
-          : `OP.GG 实时 · 登场率 ${pctTxt(runeData.pick)} · 胜率 ${safeWinTxt(runeData.win, runeData.games)}`;
+          ? '站内推荐模板（暂无 OP.GG 符文）'
+          : ['OP.GG 铂金+', runeData.pick != null ? `登场 ${pctTxt(runeData.pick)}` : '', runeData.win != null ? `胜率 ${safeWinTxt(runeData.win, runeData.games)}` : ''].filter(Boolean).join(' · ');
+        const toggleHtml = adaptPack.isAdapted ? `<div class="mini-tabs" role="tablist">
+          <button type="button" class="mini-tab${rMode === 'adapt' ? ' active' : ''}" data-rune-mode="adapt" data-card-side="${sideKey}">针对${esc(opp.name)}</button>
+          <button type="button" class="mini-tab${rMode === 'base' ? ' active' : ''}" data-rune-mode="base" data-card-side="${sideKey}">玩家主流</button>
+        </div>` : '';
+        const reasonLine = (showAdapted && adaptPack.reasons.length)
+          ? `<div class="adapt-note">✦ 已针对 ${esc(opp.name)} 微调：${esc(adaptPack.reasons.join('；'))}</div>`
+          : '';
         return `<div class="setup-sub">
-          <div class="setup-subhead">符文 <small>${subMeta}</small></div>
+          <div class="setup-subhead"><span>符文 <small>${subMeta}</small></span>${toggleHtml}</div>
           <div class="rune-line">
             ${ps ? `<span class="rune-style">${ps.i ? `<img src="${ddRuneIcon(ps.i)}" alt="" loading="lazy" ${imgErrAttr}>` : ''}${esc(ps.n)}</span>` : ''}
             ${ps && ss ? '<span class="rune-plus">＋</span>' : ''}
             ${ss ? `<span class="rune-style rune-style--sub">${ss.i ? `<img src="${ddRuneIcon(ss.i)}" alt="" loading="lazy" ${imgErrAttr}>` : ''}${esc(ss.n)}</span>` : ''}
           </div>
           <div class="rune-chips">${chips}</div>
+          ${renderShardsHtml(runeData.shards, chShards)}
+          ${reasonLine}
         </div>`;
       };
-      const fallbackRune = (window.LOL_RUNES_FALLBACK && window.LOL_RUNES_FALLBACK.get(c, ln)) || null;
+
+      const bMode = (state.buildMode && state.buildMode[sideKey]) || 'even';
+      const sitBuilds = E.buildSituationalBuilds ? E.buildSituationalBuilds(c, opp, ln, m) : null;
+      const itemChip = iid => { const n = itemName(iid); return `<span class="item-chip" title="${esc(n)}"><img src="${ddItemIcon(iid)}" alt="${esc(n)}" loading="lazy" ${imgErrAttr}><em>${esc(n)}</em></span>`; };
+      const itemRow = (label, row, rate) => row && row.ids && row.ids.length ? `<div class="item-line"><span class="item-k">${label}</span><div class="item-icons">${row.ids.map(itemChip).join('')}</div>${rate ? `<span class="rate">${rate}</span>` : ''}</div>` : '';
+      const buildSituationalHtml = () => {
+        if (!sitBuilds) return '';
+        const cur = sitBuilds[bMode] || sitBuilds.even;
+        const tabs = `<div class="mini-tabs" role="tablist">
+          ${[['even', '均势主流'], ['ahead', '顺风压制'], ['behind', '逆风抗压']].map(([k, lbl]) => `<button type="button" class="mini-tab${bMode === k ? ' active' : ''}" data-build-mode="${k}" data-card-side="${sideKey}">${lbl}</button>`).join('')}
+        </div>`;
+        const isEven = bMode === 'even';
+        const coreIds = (cur.core && cur.core.ids) || [];
+        const fourthIds = (cur.fourth || []).filter(iid => !coreIds.includes(iid));
+        return `<div class="setup-sub">
+          <div class="setup-subhead"><span>出装路线</span>${tabs}</div>
+          <div class="sit-note">${esc(cur.note)}</div>
+          ${itemRow('出门装', cur.starter, isEven && m && m.starter && m.starter.win != null ? `登场 ${pctTxt(m.starter.pick)} · 胜率 ${safeWinTxt(m.starter.win, m.starter.games)}` : '')}
+          ${itemRow('鞋子', cur.boots, isEven && m && m.boots && m.boots.win != null ? `登场 ${pctTxt(m.boots.pick)} · 胜率 ${safeWinTxt(m.boots.win, m.boots.games)}` : '')}
+          ${itemRow('核心三件套', cur.core, isEven && m && m.core && m.core[0] && m.core[0].win != null ? `登场 ${pctTxt(m.core[0].pick)} · 胜率 ${safeWinTxt(m.core[0].win, m.core[0].games)}` : '')}
+          ${fourthIds.length ? `<div class="item-line"><span class="item-k">备选调整</span><div class="item-icons">${fourthIds.map(itemChip).join('')}</div></div>` : ''}
+        </div>`;
+      };
+
       if (!m) {
         const sum = laneSummonTxt(c, null, ln);
-        const st = laneStartInfo(c, null, ln);
         const rc = laneRecallInfo(c, null, ln);
-        const cores = laneCoreItems(c, null, 4);
         const sumKeys = ln === 'jungle' ? ['SummonerFlash', 'SummonerSmite'] : (ln === 'bot' ? ['SummonerFlash', 'SummonerBarrier'] : (ln === 'support' ? ['SummonerFlash', 'SummonerDot'] : ['SummonerFlash', 'SummonerTeleport']));
         const fbSpells = `<div class="setup-sub"><div class="setup-subhead">召唤师技能 <small>分路常规参考</small></div>
           <div class="spell-line"><div class="spell-chips">${sumKeys.map(k => `<span class="spell-chip"><img src="${ddSpellIcon(k)}" alt="${esc(spellName(k))}" loading="lazy" ${imgErrAttr}><b>${esc(spellName(k))}</b></span>`).join('')}</div><span class="rate">${esc(sum)}</span></div></div>`;
-        return `<div class="${cls}">${headBase}${buildRunesBlock(fallbackRune)}${fbSpells}
-          <div class="setup-sub"><div class="setup-subhead">${ln === 'jungle' ? '打野通用开局（不买多兰）' : '画像推荐配置'} · 多平台实时查证</div>
-            <div class="setup-line"><span class="setup-k">出门装</span><span class="setup-v">${esc(st.n)}</span></div>
-            <div class="setup-line"><span class="setup-k">第一次回家</span><span class="setup-v">${esc(rc.n)}</span></div>
-            <div class="setup-line"><span class="setup-k">核心装参考</span><span class="setup-v">${esc(c.core || cores.join(' → '))}</span></div>
-            <div class="setup-line"><span class="setup-k">核心连招</span><span class="setup-v">${esc(c.combo || '—')}</span></div>
-            ${multiSourceLinks(c.id, ln)}
-          </div></div>`;
+        return `<div class="${cls}">${headBase}${buildRunesBlock()}${fbSpells}${buildSituationalHtml()}
+          <div class="setup-line" style="margin-top:6px"><span class="setup-k">第一次回家</span><span class="setup-v">${esc(rc.n)}</span></div>
+          ${multiSourceLinks(c.id, ln)}</div>`;
       }
-      const runesHtml = buildRunesBlock(m.rune || fallbackRune);
+      const runesHtml = buildRunesBlock();
       const spellsHtml = m.spells && m.spells.length ? `<div class="setup-sub"><div class="setup-subhead">召唤师技能</div>
-        ${m.spells.map((sp, i) => `<div class="spell-line"><div class="spell-chips">${(sp.s || []).map(k => `<span class="spell-chip"><img src="${ddSpellIcon(k)}" alt="${esc(spellName(k))}" loading="lazy" onerror="this.style.display='none'"><b>${esc(spellName(k))}</b></span>`).join('')}</div><span class="rate">${i === 0 ? '主流' : '备选'} · 登场率 ${pctTxt(sp.pick)} · 胜率 ${pctTxt(sp.win)}</span></div>`).join('')}
+        ${m.spells.map((sp, i) => `<div class="spell-line"><div class="spell-chips">${(sp.s || []).map(k => `<span class="spell-chip"><img src="${ddSpellIcon(k)}" alt="${esc(spellName(k))}" loading="lazy" onerror="this.style.display='none'"><b>${esc(spellName(k))}</b></span>`).join('')}</div><span class="rate">${i === 0 ? '主流' : '备选'} · 登场 ${pctTxt(sp.pick)}${sp.win != null ? ` · 胜率 ${pctTxt(sp.win)}` : ''}</span></div>`).join('')}
       </div>` : '';
       let skillHtml = '';
       if (m.skill) {
         const order = (m.skill.max || '').split(' > ');
         const seq = (m.skill.seq || '').split('');
-        skillHtml = `<div class="setup-sub"><div class="setup-subhead">技能加点 <small>登场率 ${pctTxt(m.skill.pick)} · 胜率 ${pctTxt(m.skill.win)}</small></div>
+        skillHtml = `<div class="setup-sub"><div class="setup-subhead">技能加点 <small>登场 ${pctTxt(m.skill.pick)}${m.skill.win != null ? ` · 胜率 ${pctTxt(m.skill.win)}` : ''}</small></div>
           <div class="skill-main">主升 <b>${esc(order[0] || '—')}</b>${order[1] ? `<i>›</i>次升 <b>${esc(order[1])}</b>` : ''}${order[2] ? `<i>›</i>最后 <b>${esc(order[2])}</b>` : ''}<span class="skill-first">前三级 <b>${esc(m.skill.first3 || '')}</b></span></div>
           <div class="skill-seq">${seq.map((x, i) => `<b class="sk sk-${x}${i < 3 ? ' is-first' : ''}" title="第 ${i + 1} 级">${x}</b>`).join('')}</div>
         </div>`;
       }
-      const itemChip = id => { const n = itemName(id); return `<span class="item-chip" title="${esc(n)}"><img src="${ddItemIcon(id)}" alt="${esc(n)}" loading="lazy" ${imgErrAttr}><em>${esc(n)}</em></span>`; };
-      const itemRow = (label, row, rate) => row && row.ids && row.ids.length ? `<div class="item-line"><span class="item-k">${label}</span><div class="item-icons">${row.ids.map(itemChip).join('')}</div>${rate ? `<span class="rate">${rate}</span>` : ''}</div>` : '';
-      const coreIds = (m.core && m.core[0] && m.core[0].ids) || [];
-      const fourthIds = (m.fourth || []).filter(id => !coreIds.includes(id));
-      const buildHtml = (m.starter || m.boots || m.core) ? `<div class="setup-sub"><div class="setup-subhead">出装路线</div>
-        ${itemRow('出门装', m.starter, m.starter ? `登场率 ${pctTxt(m.starter.pick)} · 胜率 ${pctTxt(m.starter.win)}` : '')}
-        ${itemRow('鞋子', m.boots, m.boots ? `登场率 ${pctTxt(m.boots.pick)} · 胜率 ${pctTxt(m.boots.win)}` : '')}
-        ${m.core && m.core[0] ? itemRow('核心三件套', m.core[0], `登场率 ${pctTxt(m.core[0].pick)} · 胜率 ${safeWinTxt(m.core[0].win, m.core[0].games)}`) : ''}
-        ${fourthIds.length ? `<div class="item-line"><span class="item-k">第四件备选</span><div class="item-icons">${fourthIds.map(id => itemChip(id)).join('')}</div></div>` : ''}
-      </div>` : '';
-      return `<div class="${cls}">${headBase}${runesHtml}${spellsHtml}${skillHtml}${buildHtml}${multiSourceLinks(c.id, ln)}</div>`;
+      return `<div class="${cls}">${headBase}${runesHtml}${spellsHtml}${skillHtml}${buildSituationalHtml()}${multiSourceLinks(c.id, ln)}</div>`;
     };
     const adjHtml = (r.adjustments && r.adjustments.length) ? `
       <div class="adj-box">
@@ -1269,57 +1390,51 @@
       <div class="sec-bar"><span class="step-tag">03</span><div><b>本局配置 · 多源聚合 + 对位微调</b><span>结合 OP.GG 主流分路与 LoLalytics / U.GG / Mobalytics 副分路补全，先看针对微调再照抄</span></div><span class="og-badge">多源配置</span></div>
       ${adjHtml}
       <div class="setup-grid">${setupCard(A, mA, false, null, r.lane)}${setupCard(B, mB, true, null, r.lane)}</div>
-      <p class="setup-note">说明：技能加点、召唤师技能与装备来自 OP.GG 当前版本${esc(r.laneName)}位置统计（样本低于 100 场的组合已标注“样本不足”）；符文为站内主流推荐模板（非 OP.GG 实时样本）；若某英雄在该分路样本不足，会显示${esc(r.laneName)}通用参考。</p>
+      <p class="setup-note">说明：技能、召唤师技能、主符文与均势主流出装优先取自 OP.GG 铂金+ 真实玩家数据；「针对对手」符文与「顺风/逆风」出装基于对位伤害类型、控制与回复动态微调，并完整展示 3 个属性小符文。</p>
     </section>`;
 
-    /* ---------- 04 Counter 对位与换人建议 ---------- */
-    const directA = (() => {
-      const find = (m, id, invert) => {
-        if (!m) return null;
-        const w = (m.weak || []).find(x => x.id === id);
-        if (w) return { win: invert ? 1 - w.win : w.win, games: w.games };
-        const s = (m.strong || []).find(x => x.id === id);
-        if (s) return { win: invert ? 1 - s.win : s.win, games: s.games };
-        return null;
-      };
-      return find(mA, B.id, false) || find(mB, A.id, true);
-    })();
+    /* ---------- 04 四向 Counter 对位与换人建议（紧凑高密度排版） ---------- */
+    const directA = r.directOpgg || null;
     const directHtml = directA
       ? (directA.games >= 100
-        ? `<div class="og-direct ${directA.win >= 0.5 ? 'is-good' : 'is-bad'}"><b>直接对位统计</b><span>OP.GG 统计：${esc(A.name)} 对 ${esc(B.name)} 的对位胜率为 <strong>${pctTxt(directA.win)}</strong>（样本 ${directA.games} 场）→ ${directA.win >= 0.5 ? `${esc(A.name)} 统计占优` : `${esc(B.name)} 统计占优，建议稳健发育配合打野`}</span></div>`
-        : `<div class="og-direct og-direct--none"><b>直接对位样本不足</b><span>OP.GG 当前仅收录 ${directA.games || '少量'} 场 ${esc(A.name)} 对 ${esc(B.name)} 对局（低于 100 场统计门槛），不展示百分比胜率，请参考 01 对位倾向与下方克制链。</span></div>`)
+        ? `<div class="og-direct ${directA.win >= 0.5 ? 'is-good' : 'is-bad'}"><b>直接对位统计</b><span>OP.GG 铂金+：${esc(A.name)} 对 ${esc(B.name)} 胜率 <strong>${pctTxt(directA.win)}</strong>（样本 ${fmtGames(directA.games)}）→ ${directA.win >= 0.5 ? `${esc(A.name)} 统计占优` : `${esc(B.name)} 统计占优，建议稳线配合打野`}</span></div>`
+        : (directA.games >= 30
+          ? `<div class="og-direct og-direct--none"><b>小样本参考</b><span>OP.GG 铂金+ 收录 ${directA.games} 场（${esc(A.name)} 胜率 <strong>${pctTxt(directA.win)}</strong>），未满 100 场仅供参考，请结合下方四向克制链。</span></div>`
+          : `<div class="og-direct og-direct--none"><b>直接对位样本不足</b><span>OP.GG 当前仅收录 ${directA.games || '少量'} 场（低于 30 场统计底线），不展示百分比胜率，请参考 01 定性倾向与下方克制链。</span></div>`))
       : `<div class="og-direct og-direct--none"><b>直接对位统计</b><span>OP.GG 当前分路暂未收录这两位英雄的直接对位样本，可参考 01 速览定性倾向与下方双方克制链。</span></div>`;
-    const counterCard = (title, sub, list, mode, targetChamp, wantWeak) => {
+    const counterCard = (badge, title, sub, list, mode, targetChamp, wantWeak) => {
       const hasReal = !!(list && list.length);
       const items = (hasReal ? list : fallbackCounters(targetChamp, r.lane, wantWeak)).slice(0, 5);
       const good = mode === 'beat-foe' || mode === 'good-me';
-      const rateLabel = mode === 'foe-good' ? `${esc(B.name)} 胜率` : (mode === 'beat-foe' ? `${esc(B.name)} 胜率` : `${esc(A.name)} 胜率`);
+      const rateOwner = mode === 'foe-good' || mode === 'beat-foe' ? B.name : A.name;
       return `<div class="og-counter-card og-counter-card--${mode}">
-        <div class="og-counter-head"><b>${title}</b><span>${hasReal ? sub : `${sub}（当前分路暂无统计样本，以下按同分路机制克制自动推演）`}</span></div>
+        <div class="og-counter-head"><b><em class="ct-badge">${badge}</em>${title}</b><span>${hasReal ? sub : `${sub}（机制推演）`}</span></div>
         ${items.length ? items.map(x => {
           const ch = E.champMap[x.id];
           if (!ch) return '';
           const rateHtml = x._theory
-            ? `<span class="og-counter-rate ${good ? 'is-good' : 'is-bad'}"><small>机制推演</small>${wantWeak ? '机制克制' : '机制占优'}</span>`
-            : `<span class="og-counter-rate ${good ? 'is-good' : 'is-bad'}"><small>${rateLabel}${x.games ? ' · ' + x.games + '场' : ''}</small>${x.games != null && x.games < 100 ? '样本不足' : pctTxt(x.win)}</span>`;
+            ? `<span class="og-counter-rate ${good ? 'is-good' : 'is-bad'}"><small>推演</small>${wantWeak ? '克制' : '占优'}</span>`
+            : (x.games != null && x.games < 30
+              ? `<span class="og-counter-rate is-mute"><small>${x.games}场</small>样本少</span>`
+              : `<span class="og-counter-rate ${good ? 'is-good' : 'is-bad'}"><strong>${pctTxt(x.win)}</strong><small>${esc(rateOwner)}·${x.games != null ? (x.games < 100 ? `小样本${x.games}` : fmtGames(x.games).replace(' ', '')) : ''}</small></span>`);
           return `<div class="og-counter-item">
             <img src="${iconUrl(ch.id)}" alt="${esc(ch.name)}" loading="lazy" ${imgErrAttr}>
             <div class="og-counter-info"><b>${esc(ch.name)}</b><span>${esc(ch.title)}</span></div>
             ${rateHtml}
             ${mode === 'beat-foe' ? `<button class="og-use" type="button" data-use-counter="${ch.id}">换我打</button>` : ''}
           </div>`;
-        }).join('') : '<p class="og-nodata">当前分路暂无可用推荐。</p>'}
+        }).join('') : '<p class="og-nodata">暂无推荐。</p>'}
         ${counterSourceLinks(targetChamp.id, r.lane)}
       </div>`;
     };
     const counterSection = `<section class="og-counters reveal">
-      <div class="sec-bar"><span class="step-tag">04</span><div><b>Counter 对位 · 多源克制关系与换人建议</b><span>优先展示同分路统计（${esc(metaLabel)}），无样本自动切换机制推演，并支持直达 LoLalytics / U.GG / Mobalytics</span></div><span class="og-badge">多源 Counter</span></div>
+      <div class="sec-bar"><span class="step-tag">04</span><div><b>四向 Counter 对位 · 克制关系与换人建议</b><span>OP.GG 铂金+ 全量对位（${esc(metaLabel)}），一眼分清谁克制对面、谁克制我们、我们与对面各好打谁</span></div><span class="og-badge">铂金+</span></div>
       ${directHtml}
       <div class="og-counter-grid">
-        ${counterCard(`克制 ${esc(B.name)} 的英雄`, `${esc(B.name)} 对位劣势明显的英雄，点击「换我打」立即切换`, mB && mB.weak, 'beat-foe', B, true)}
-        ${counterCard(`${esc(A.name)} 需要避开的克星`, `这些英雄对位 ${esc(A.name)} 时占优，遇到建议稳线或换人`, mA && mA.weak, 'avoid-me', A, true)}
-        ${counterCard(`${esc(A.name)} 好打的对手`, `${esc(A.name)} 对位这些英雄时更具主动权`, mA && mA.strong, 'good-me', A, false)}
-        ${counterCard(`${esc(B.name)} 好打的英雄`, `${esc(B.name)} 对位这些英雄时占优，需留意敌方阵容搭配`, mB && mB.strong, 'foe-good', B, false)}
+        ${counterCard('① 谁 Counter 对面', `克制 ${esc(B.name)}`, `${esc(B.name)} 胜率越低越克制`, mB && mB.weak, 'beat-foe', B, true)}
+        ${counterCard('② 谁 Counter 我们', `${esc(A.name)} 需避开`, `遇到建议稳线或换人`, mA && mA.weak, 'avoid-me', A, true)}
+        ${counterCard('③ 我们 Counter 谁', `${esc(A.name)} 好打`, `${esc(A.name)} 对位占优`, mA && mA.strong, 'good-me', A, false)}
+        ${counterCard('④ 对面 Counter 谁', `${esc(B.name)} 好打`, `${esc(B.name)} 对位占优`, mB && mB.strong, 'foe-good', B, false)}
       </div>
     </section>`;
 
@@ -1588,6 +1703,8 @@
 
       /* 04 Counter 2v2 */
       const directBetween = (m1, m2, id1, id2) => {
+        if (m1 && m1.mu && m1.mu[id2]) return { win: m1.mu[id2][0], games: m1.mu[id2][1] || 0 };
+        if (m2 && m2.mu && m2.mu[id1]) return { win: Number((1 - m2.mu[id1][0]).toFixed(4)), games: m2.mu[id1][1] || 0 };
         const find = (m, id, invert) => {
           if (!m) return null;
           const w = (m.weak || []).find(x => x.id === id);
@@ -1599,7 +1716,7 @@
         return find(m1, id2, false) || find(m2, id1, true);
       };
       const dAdc = directBetween(mA2, mB2, A2.id, B2.id), dSup = directBetween(mAS, mBS, AS.id, BS.id);
-      const directRow2 = (label, a, b, d) => `<div class="og-direct ${d ? (d.win >= 0.5 ? 'is-good' : 'is-bad') : 'og-direct--none'}"><b>${label}</b><span>${d ? `OP.GG 统计：${esc(a.name)} 对 ${esc(b.name)} 历史对位胜率 <strong>${pctTxt(d.win)}</strong>（${d.games || '—'} 场样本）→ ${d.win >= 0.5 ? `${esc(a.name)} 占优` : `${esc(b.name)} 占优`}` : `OP.GG 当前样本未收录 ${esc(a.name)} 与 ${esc(b.name)} 的直接对位，参考下方克制链。`}</span></div>`;
+      const directRow2 = (label, a, b, d) => `<div class="og-direct ${d && d.games >= 30 ? (d.win >= 0.5 ? 'is-good' : 'is-bad') : 'og-direct--none'}"><b>${label}</b><span>${d && d.games >= 30 ? `OP.GG 铂金+：${esc(a.name)} 对 ${esc(b.name)} 胜率 <strong>${pctTxt(d.win)}</strong>（${fmtGames(d.games)}${d.games < 100 ? '·小样本' : ''}）→ ${d.win >= 0.5 ? `${esc(a.name)} 占优` : `${esc(b.name)} 占优`}` : `OP.GG 当前样本不足，参考下方克制链。`}</span></div>`;
       const duoCounterCard = (title, sub, list, labelName, good, slot) => {
         const items = (list || []).slice(0, 5);
         const btnLabel = slot === 'sup' ? '换我辅助' : '换我射手';
@@ -1775,7 +1892,7 @@
       <div class="folds">${folds}</div>
       ${quickFeedbackHtml}
 
-      <p class="report-note reveal"><b>说明：</b>本报告结合英雄机制、装备节点与精校笔记提供对线参考，并接入 OP.GG（${M ? esc(M.region) + ' · ' + esc(M.tier) + ' · ' + esc(UNIFIED_VER) : esc(UNIFIED_VER)}）同分路技能加点与出装统计（样本低于 100 场已标注“样本不足”；符文为站内主流模板参考，非 OP.GG 实时样本）。共收录 ${E.champions.length} 位英雄。</p>`;
+      <p class="report-note reveal"><b>说明：</b>本报告结合英雄机制、装备节点与精校笔记提供对线参考，并接入 OP.GG（${M ? esc(M.region) + ' · ' + esc(M.tier) + ' · ' + esc(UNIFIED_VER) : esc(UNIFIED_VER)}）同分路玩家数据（含多套符文与 3 个属性小符文、全量直接对位胜率）；样本满 100 场正常融合，30–99 场标“小样本”，低于 30 场隐藏百分比。共收录 ${E.champions.length} 位英雄。</p>`;
 
     requestAnimationFrame(() => requestAnimationFrame(() => {
       reportBody.querySelectorAll('.odds-fill').forEach(el => { el.style.width = el.dataset.w + '%'; });
@@ -1954,8 +2071,9 @@
   }
 
   /* ---------------- 事件绑定 ---------------- */
-  ['#slot-me', '#slot-foe'].forEach(sel => {
+  ['#slot-me', '#slot-foe', '#portrait-me', '#portrait-foe'].forEach(sel => {
     const el = $(sel);
+    if (!el) return;
     el.addEventListener('click', e => {
       if (e.target.closest('[data-change]')) { openPicker(el.dataset.side); return; }
       openPicker(el.dataset.side);
@@ -2054,6 +2172,20 @@
     const psBtn = e.target.closest('[data-playstyle]');
     if (psBtn) {
       state.playstyle = psBtn.dataset.playstyle;
+      runAnalysis({ scroll: false });
+      return;
+    }
+    const rmBtn = e.target.closest('[data-rune-mode]');
+    if (rmBtn) {
+      const side = rmBtn.dataset.cardSide === 'foe' ? 'foe' : 'me';
+      state.runeMode[side] = rmBtn.dataset.runeMode;
+      runAnalysis({ scroll: false });
+      return;
+    }
+    const bmBtn = e.target.closest('[data-build-mode]');
+    if (bmBtn) {
+      const side = bmBtn.dataset.cardSide === 'foe' ? 'foe' : 'me';
+      state.buildMode[side] = bmBtn.dataset.buildMode;
       runAnalysis({ scroll: false });
       return;
     }
@@ -2160,6 +2292,12 @@
   /* 详情弹窗 */
   detail.addEventListener('click', e => {
     if (e.target.closest('[data-close-detail]')) { closeDetail(); return; }
+    const dl = e.target.closest('[data-detail-lane]');
+    if (dl) {
+      detailState.lane = dl.dataset.detailLane;
+      renderDetail(detailState.id);
+      return;
+    }
     const dfav = e.target.closest('[data-detail-fav]');
     if (dfav) {
       const added = toggleFav(dfav.dataset.detailFav);
