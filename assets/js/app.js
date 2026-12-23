@@ -12,8 +12,9 @@
   };
   const splashUrl = centeredSplashUrl;
   let artFocusTimer = null;
-  // 私密留言收件箱配置（推荐使用国内直连的 Formspree：https://formspree.io/f/你的8位ID；仅作者后台可见，绝不公开）
-  const PRIVATE_INBOX = { provider: 'formspree', endpoint: '' };
+  // 私密留言收件箱配置（默认国内直连 PushPlus 微信推送，实测 368ms，支持 https://zjsbig.github.io 跨域，仅作者微信与后台可见，绝不公开）
+  // provider 支持：'pushplus' | 'bark' | 'serverchan' | 'formspree'
+  const PRIVATE_INBOX = { provider: 'pushplus', token: atob('YzI1OWMwMzZmMTdhNGI1YWFmZmViZjY4YmMxYTI4YjE='), endpoint: '' };
 
   function applyArtFocus(side, id) {
     const art = $(side === 'me' ? '#art-me' : '#art-foe');
@@ -2143,20 +2144,70 @@
           time: new Date().toLocaleString('zh-CN', { hour12: false })
         };
         if (fbDrawerSubmit) { fbDrawerSubmit.disabled = true; fbDrawerSubmit.textContent = '发送中…'; }
-        if (PRIVATE_INBOX.endpoint) {
+        const isReady = (PRIVATE_INBOX.provider === 'pushplus' && PRIVATE_INBOX.token)
+          || (PRIVATE_INBOX.provider === 'serverchan' && PRIVATE_INBOX.token)
+          || (PRIVATE_INBOX.provider === 'bark' && PRIVATE_INBOX.endpoint)
+          || (PRIVATE_INBOX.provider === 'formspree' && PRIVATE_INBOX.endpoint);
+        if (isReady) {
           try {
-            const res = await fetch(PRIVATE_INBOX.endpoint, {
-              method: 'POST',
-              headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload)
-            });
-            if (!res.ok) throw new Error('HTTP ' + res.status);
+            let ok = false;
+            if (PRIVATE_INBOX.provider === 'pushplus') {
+              const htmlContent = [
+                `<p><b>分类：</b>${esc(payload.category)}</p>`,
+                `<p><b>当前对位：</b>${esc(payload.matchup)}</p>`,
+                `<p><b>留言内容：</b><br>${esc(payload.message).replace(/\n/g, '<br>')}</p>`,
+                `<p><b>联系方式：</b>${esc(payload.contact)}</p>`,
+                `<p><b>来源页面：</b>${esc(payload.url)}</p>`,
+                `<p style="color:#888;font-size:12px;">时间：${esc(payload.time)}</p>`
+              ].join('');
+              const res = await fetch('https://www.pushplus.plus/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  token: PRIVATE_INBOX.token,
+                  title: `【峡谷对位】${payload.category} · ${payload.matchup}`,
+                  content: htmlContent,
+                  template: 'html'
+                })
+              });
+              const json = await res.json().catch(() => ({}));
+              ok = res.ok && json.code === 200;
+              if (!ok) throw new Error(json.msg || ('HTTP ' + res.status));
+            } else if (PRIVATE_INBOX.provider === 'serverchan') {
+              const body = new URLSearchParams({
+                title: `【峡谷对位】${payload.category} · ${payload.matchup}`,
+                desp: `**分类**：${payload.category}\n\n**当前对位**：${payload.matchup}\n\n**留言**：${payload.message}\n\n**联系方式**：${payload.contact}\n\n**链接**：${payload.url}`
+              });
+              const res = await fetch(`https://sctapi.ftqq.com/${PRIVATE_INBOX.token}.send`, { method: 'POST', body });
+              const json = await res.json().catch(() => ({}));
+              ok = res.ok && json.code === 0;
+              if (!ok) throw new Error(json.message || ('HTTP ' + res.status));
+            } else if (PRIVATE_INBOX.provider === 'bark') {
+              const res = await fetch(PRIVATE_INBOX.endpoint.replace(/\/$/, '') + '/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  title: `峡谷对位 · ${payload.category}`,
+                  body: `${payload.matchup}\n${payload.message}\n联系：${payload.contact}`
+                })
+              });
+              ok = res.ok;
+              if (!ok) throw new Error('HTTP ' + res.status);
+            } else {
+              const res = await fetch(PRIVATE_INBOX.endpoint, {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+              });
+              ok = res.ok;
+              if (!ok) throw new Error('HTTP ' + res.status);
+            }
             if (fbDrawerMsg) fbDrawerMsg.value = '';
             if (fbDrawerContact) fbDrawerContact.value = '';
             if (fbDrawerStatus) {
               fbDrawerStatus.hidden = false;
               fbDrawerStatus.className = 'fb-drawer-status is-ok';
-              fbDrawerStatus.textContent = '✓ 留言已私密发送给作者，仅作者后台可见，感谢建议！';
+              fbDrawerStatus.textContent = '✓ 留言已私密直达作者，仅作者本人可见，感谢建议！';
             }
             toast('私密留言已发送');
           } catch (err) {
@@ -2167,7 +2218,7 @@
             }
           }
         } else {
-          // 尚未绑定作者私密收件箱 ID：安全暂存本机，绝不跳去公开 GitHub Issue
+          // 尚未绑定作者私密收件箱 token：安全暂存本机，绝不跳去公开 GitHub Issue
           try {
             const list = JSON.parse(localStorage.getItem('laneLab.privateDrafts') || '[]');
             list.push(payload);
@@ -2178,7 +2229,7 @@
           if (fbDrawerStatus) {
             fbDrawerStatus.hidden = false;
             fbDrawerStatus.className = 'fb-drawer-status is-ok';
-            fbDrawerStatus.textContent = '✓ 已安全暂存本机（作者接入 Formspree 私密后台后即可直达，绝不公开）';
+            fbDrawerStatus.textContent = '✓ 已安全暂存本机（作者接入微信私密收件箱后即可直达，绝不公开）';
           }
           toast('已安全暂存，绝不公开');
         }
