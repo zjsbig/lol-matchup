@@ -35,8 +35,16 @@ jobs:
       - name: 安装解析依赖
         run: pip install beautifulsoup4 lxml
 
-      - name: 抓取 OP.GG 英雄数据（梯度/符文/加点/出装/克制/双人组搭配）
+      - name: 安装 Node（用于数据质量门禁）
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 抓取 OP.GG 英雄数据（铂金+ 梯度/多套符文与小符文/加点/出装/全量对位/双人组搭配）
         run: python scripts/fetch-opgg.py
+
+      - name: 运行全量质量门禁（校验 173/173 完整与零异常后才提交）
+        run: node scripts/verify-all.js
 
       - name: 提交更新
         run: |

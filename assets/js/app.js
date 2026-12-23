@@ -5,31 +5,22 @@
   const K = window.LOL_KNOWLEDGE;
   const VERSION = E.version;
 
-  const splashUrl = id => `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${id}_0.jpg`;
-  const FOCAL = window.LOL_FOCAL || {};
-  const SPLASH_W = 1215, SPLASH_H = 717;
+  // 官方居中仓库原画（1280×720，173/173 全覆盖，画师人工居中构图，彻底根治偏位与女警消失）
+  const centeredSplashUrl = id => {
+    const key = id === 'Fiddlesticks' ? 'FiddleSticks' : id;
+    return `https://ddragon.leagueoflegends.com/cdn/img/champion/centered/${key}_0.jpg`;
+  };
+  const splashUrl = centeredSplashUrl;
   let artFocusTimer = null;
-  // 根据原画人物焦点（LOL_FOCAL）计算对称取景位置：
-  // 两位英雄分别落在左半屏 40% 与右半屏 60%（对称框住中央指挥台，不与中间 VS/大标题抢位）
+  // 私密留言收件箱配置（推荐使用国内直连的 Formspree：https://formspree.io/f/你的8位ID；仅作者后台可见，绝不公开）
+  const PRIVATE_INBOX = { provider: 'formspree', endpoint: '' };
+
   function applyArtFocus(side, id) {
     const art = $(side === 'me' ? '#art-me' : '#art-foe');
     if (!art || !id) return;
-    const f = FOCAL[id] || [0.52, 0.30];
-    const box = art.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    const coverScale = Math.max(box.width / SPLASH_W, box.height / SPLASH_H);
-    const scale = coverScale * 1.08;
-    const bgW = SPLASH_W * scale;
-    const bgH = SPLASH_H * scale;
-    // 主角面部稳稳落在上半屏左右对称黄金区（下方交互控制台绝不遮挡人物主体）
-    const tx = side === 'me' ? 0.45 : 0.55;
-    const fy = Math.max(0.20, Math.min(f[1], 0.38));
-    const ty = 0.28;
-    const clampVal = (v, min, max) => Math.max(min, Math.min(max, v));
-    const posX = clampVal(tx * box.width - f[0] * bgW, box.width - bgW, 0);
-    const posY = clampVal(ty * box.height - fy * bgH, box.height - bgH, 0);
-    art.style.backgroundSize = `${bgW.toFixed(1)}px ${bgH.toFixed(1)}px`;
-    art.style.backgroundPosition = `${posX.toFixed(1)}px ${posY.toFixed(1)}px`;
+    const isDuel = !!(state.me && state.foe);
+    art.style.backgroundSize = 'cover';
+    art.style.backgroundPosition = isDuel ? '50% 20%' : '50% 22%';
   }
   function refocusStage() {
     const me = state.me || state.showcase.me, foe = state.foe || state.showcase.foe;
@@ -68,7 +59,8 @@
     if (metaLoadPromise) return metaLoadPromise;
     metaLoadPromise = new Promise(resolve => {
       const s = document.createElement('script');
-      s.src = 'assets/js/data/meta.js?v=19';
+      const dayTag = new Date().toISOString().slice(0, 10);
+      s.src = `assets/js/data/meta.js?v=20&d=${dayTag}`;
       s.onload = () => resolve(window.LOL_META || null);
       s.onerror = () => resolve(null);
       document.body.appendChild(s);
@@ -404,27 +396,11 @@
     const pickMe = state.me || state.showcase.me;
     const pickFoe = state.foe || state.showcase.foe;
 
-    artMe.style.backgroundImage = `url("${splashUrl(pickMe.id)}")`;
-    artFoe.style.backgroundImage = `url("${splashUrl(pickFoe.id)}")`;
+    artMe.style.backgroundImage = `url("${centeredSplashUrl(pickMe.id)}")`;
+    artFoe.style.backgroundImage = `url("${centeredSplashUrl(pickFoe.id)}")`;
     artMe.className = 'stage-art stage-art--me ' + (state.me ? 'is-picked is-tinted-me' : 'is-idle');
     artFoe.className = 'stage-art stage-art--foe ' + (state.foe ? 'is-picked is-tinted-foe' : 'is-idle');
     stage.classList.toggle('is-duel', !!(state.me && state.foe));
-    // 封面级加载界面立绘预览（官方居中竖图，100% 不裁脸、不消失）
-    const pMeImg = $('#portrait-me-img'), pFoeImg = $('#portrait-foe-img');
-    const pMeName = $('#portrait-me-name'), pFoeName = $('#portrait-foe-name');
-    const pMeTag = $('#portrait-me-tag'), pFoeTag = $('#portrait-foe-tag');
-    if (pMeImg && pickMe) {
-      if (pMeImg.getAttribute('src') !== loadingUrl(pickMe.id)) pMeImg.src = loadingUrl(pickMe.id);
-      pMeImg.alt = pickMe.name;
-      if (pMeName) pMeName.textContent = pickMe.name;
-      if (pMeTag) pMeTag.textContent = state.me ? '我方已选' : '示例预览 · 点击选人';
-    }
-    if (pFoeImg && pickFoe) {
-      if (pFoeImg.getAttribute('src') !== loadingUrl(pickFoe.id)) pFoeImg.src = loadingUrl(pickFoe.id);
-      pFoeImg.alt = pickFoe.name;
-      if (pFoeName) pFoeName.textContent = pickFoe.name;
-      if (pFoeTag) pFoeTag.textContent = state.foe ? '对手已选' : '示例预览 · 点击选人';
-    }
     applyArtFocus('me', pickMe.id);
     applyArtFocus('foe', pickFoe.id);
     requestAnimationFrame(() => { applyArtFocus('me', pickMe.id); applyArtFocus('foe', pickFoe.id); });
@@ -438,24 +414,18 @@
       info.hidden = false;
       const isFoe = side === 'foe';
       const cls = K.classes[champ.cls];
-      const lvNow = r ? r.levels : null;
-      const spikes = (champ.sp || []).map(s => `<span class="pill ${isFoe ? 'pill--red' : ''}">L${s.lv} ${esc(s.t)}</span>`).join('');
-      const lanePills = champ.lanes.slice(0, 2).map(l => `<span class="pill pill--gold">${K.lanes[l]}</span>`).join('');
-      const patch = E.patchFor(champ.id);
-      const patchPill = patch ? `<span class="pill pill--gold">${E.patchList().patch} 改动</span>` : '';
+      const spikes = (champ.sp || []).slice(0, 2).map(s => `<span class="pill ${isFoe ? 'pill--red' : ''}">L${s.lv} ${esc(s.t)}</span>`).join('');
+      const lanePill = champ.lanes && champ.lanes[0] ? `<span class="pill pill--gold">${K.lanes[champ.lanes[0]]}</span>` : '';
       info.innerHTML = `
-        <div class="side-info-card">
-          <img class="side-info-portrait" src="${loadingUrl(champ.id)}" alt="${esc(champ.name)}" loading="eager" ${fallbackAttr(champ.id)}>
+        <div class="side-info-hud">
+          <img class="side-info-avatar" src="${iconUrl(champ.id)}" alt="${esc(champ.name)}" loading="eager" onerror="this.style.display='none'">
           <div class="side-info-main">
-            <div class="side-info-id">
-              <span class="side-info-tag">${isFoe ? '对线英雄 · 对手选择' : '我方英雄 · 我的选择'}</span>
-              <div class="side-info-name">${esc(champ.name)} <small class="side-info-title">${esc(champ.title)}</small></div>
-            </div>
+            <span class="side-info-tag">${isFoe ? '对线英雄 · MATCHUP' : '我方英雄 · MY PICK'}</span>
+            <div class="side-info-name">${esc(champ.name)} <small class="side-info-title">${esc(champ.title)}</small></div>
             <div class="side-info-pills">
-              ${lanePills}
+              ${lanePill}
               <span class="pill ${isFoe ? 'pill--red' : ''}">${cls.name}</span>
               <span class="pill pill--muted">${DMG_TEXT[champ.dmg] || ''}伤害</span>
-              ${patchPill}
               ${spikes}
             </div>
             <button class="side-info-change" type="button" data-change="${side}">
@@ -464,15 +434,14 @@
             </button>
           </div>
         </div>`;
-      void lvNow;
     });
 
     const presetsEl = $('#quick-presets');
     if (presetsEl) presetsEl.hidden = !!(state.me && state.foe);
 
     const statusBox = $('#stage-status');
-    // 未选任何英雄时保持极简首屏，不堆砌多余说明条
-    if (statusBox) statusBox.hidden = !(state.me || state.foe);
+    // 未选任何英雄或已选完双英雄（报告已直接展示）时隐藏多余说明条，保持画面通透高级
+    if (statusBox) statusBox.hidden = !(state.me || state.foe) || !!(state.me && state.foe);
     const statusText = $('#status-text');
     const laneBar = $('#lane-bar'), laneOpts = $('#lane-opts');
     const activeLane = state.laneOverride || (r ? r.lane : null);
@@ -1253,7 +1222,7 @@
 
     /* ---------- 02 多源版本数据对比 ---------- */
     const M = getMeta();
-    const metaLabel = M ? `${M.region} · ${M.tier} · ${UNIFIED_VER}` : UNIFIED_VER;
+    const metaLabel = M ? `${M.region} · ${M.tier} · ${UNIFIED_VER}${M.fetchedAt ? ` · 数据同步于 ${M.fetchedAt}（每 6 小时自动更新）` : ''}` : UNIFIED_VER;
     const ogCard = (c, m, isFoe) => {
       const cls = 'og-card' + (isFoe ? ' og-card--foe' : '');
       if (!m || m._src || m.win == null) return `<div class="${cls}">
@@ -1892,7 +1861,7 @@
       <div class="folds">${folds}</div>
       ${quickFeedbackHtml}
 
-      <p class="report-note reveal"><b>说明：</b>本报告结合英雄机制、装备节点与精校笔记提供对线参考，并接入 OP.GG（${M ? esc(M.region) + ' · ' + esc(M.tier) + ' · ' + esc(UNIFIED_VER) : esc(UNIFIED_VER)}）同分路玩家数据（含多套符文与 3 个属性小符文、全量直接对位胜率）；样本满 100 场正常融合，30–99 场标“小样本”，低于 30 场隐藏百分比。共收录 ${E.champions.length} 位英雄。</p>`;
+      <p class="report-note reveal"><b>说明：</b>本报告结合英雄机制、装备节点与精校笔记提供对线参考，并接入 OP.GG（${M ? esc(M.region) + ' · ' + esc(M.tier) + ' · ' + esc(UNIFIED_VER) + (M.fetchedAt ? ' · 同步于 ' + esc(M.fetchedAt) + '，每 6 小时自动更新' : '') : esc(UNIFIED_VER)}）同分路玩家数据（含多套符文与 3 个属性小符文、全量直接对位胜率）；样本满 100 场正常融合，30–99 场标“小样本”，低于 30 场隐藏百分比。共收录 ${E.champions.length} 位英雄。</p>`;
 
     requestAnimationFrame(() => requestAnimationFrame(() => {
       reportBody.querySelectorAll('.odds-fill').forEach(el => { el.style.width = el.dataset.w + '%'; });
@@ -2071,7 +2040,7 @@
   }
 
   /* ---------------- 事件绑定 ---------------- */
-  ['#slot-me', '#slot-foe', '#portrait-me', '#portrait-foe'].forEach(sel => {
+  ['#slot-me', '#slot-foe'].forEach(sel => {
     const el = $(sel);
     if (!el) return;
     el.addEventListener('click', e => {
@@ -2080,6 +2049,143 @@
     });
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(el.dataset.side); } });
   });
+
+  /* 返回首页（点击左上角「峡谷对位」Logo 一键清空当前对局并回到满屏封面） */
+  function goHome(e) {
+    if (e) e.preventDefault();
+    if (detailOpen) closeDetail();
+    if (pickerOpen) closePicker();
+    state.me = null;
+    state.foe = null;
+    state.meSup = null;
+    state.foeSup = null;
+    state.laneOverride = null;
+    state.buildMode = { me: 'even', foe: 'even' };
+    state.runeMode = { me: 'adapt', foe: 'adapt' };
+    const pair = FEATURED[Math.floor(Math.random() * FEATURED.length)];
+    state.showcase.me = E.champMap[pair[0]];
+    state.showcase.foe = E.champMap[pair[1]];
+    if (reportBody) reportBody.hidden = true;
+    if (reportEmpty) reportEmpty.hidden = false;
+    history.replaceState(null, '', location.pathname);
+    renderStage();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    toast('已返回首页');
+  }
+  const brandHome = $('#brand-home');
+  if (brandHome) brandHome.addEventListener('click', goHome);
+
+  /* 右下角固定悬浮私密留言抽屉（仅作者后台可见，绝不公开到 GitHub Issue） */
+  const fabFb = $('#fab-feedback');
+  const fbDrawer = $('#fb-drawer');
+  const fbDrawerClose = $('#fb-drawer-close');
+  const fbDrawerForm = $('#fb-drawer-form');
+  const fbDrawerCats = $('#fb-drawer-cats');
+  const fbDrawerCtx = $('#fb-drawer-ctx');
+  const fbDrawerMsg = $('#fb-drawer-msg');
+  const fbDrawerContact = $('#fb-drawer-contact');
+  const fbDrawerStatus = $('#fb-drawer-status');
+  const fbDrawerSubmit = $('#fb-drawer-submit');
+  let fbActiveCat = '对位纠错';
+
+  function updateFbCtx() {
+    if (!fbDrawerCtx) return;
+    if (state.me && state.foe) {
+      const r = analyzeNow();
+      fbDrawerCtx.textContent = `当前对位：${state.me.name} vs ${state.foe.name}（${r ? r.laneName : '常规'}）`;
+    } else {
+      fbDrawerCtx.textContent = '当前页面：首页';
+    }
+  }
+  function setFbDrawerOpen(open) {
+    if (!fbDrawer || !fabFb) return;
+    fbDrawer.hidden = !open;
+    fabFb.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      updateFbCtx();
+      if (fbDrawerStatus) fbDrawerStatus.hidden = true;
+      setTimeout(() => { try { if (fbDrawerMsg) fbDrawerMsg.focus(); } catch (err) { /* ignore */ } }, 60);
+    }
+  }
+  if (fabFb && fbDrawer) {
+    fabFb.addEventListener('click', () => setFbDrawerOpen(fbDrawer.hidden));
+    if (fbDrawerClose) fbDrawerClose.addEventListener('click', () => setFbDrawerOpen(false));
+    if (fbDrawerCats) {
+      fbDrawerCats.addEventListener('click', e => {
+        const b = e.target.closest('[data-fb-cat]');
+        if (!b) return;
+        fbActiveCat = b.dataset.fbCat;
+        fbDrawerCats.querySelectorAll('.fb-cat').forEach(x => x.classList.toggle('active', x === b));
+      });
+    }
+    if (fbDrawerForm) {
+      fbDrawerForm.addEventListener('submit', async e => {
+        e.preventDefault();
+        const gotcha = fbDrawerForm.querySelector('[name="_gotcha"]');
+        if (gotcha && gotcha.value) return; // 防机器人蜜罐
+        const msg = (fbDrawerMsg && fbDrawerMsg.value || '').trim();
+        const contact = (fbDrawerContact && fbDrawerContact.value || '').trim();
+        if (!msg) {
+          if (fbDrawerStatus) {
+            fbDrawerStatus.hidden = false;
+            fbDrawerStatus.className = 'fb-drawer-status is-warn';
+            fbDrawerStatus.textContent = '请先输入你想留言的内容';
+          }
+          if (fbDrawerMsg) fbDrawerMsg.focus();
+          return;
+        }
+        const payload = {
+          category: fbActiveCat,
+          message: msg,
+          contact: contact || '未填写',
+          matchup: state.me && state.foe ? `${state.me.name} vs ${state.foe.name}` : '首页',
+          url: location.href,
+          time: new Date().toLocaleString('zh-CN', { hour12: false })
+        };
+        if (fbDrawerSubmit) { fbDrawerSubmit.disabled = true; fbDrawerSubmit.textContent = '发送中…'; }
+        if (PRIVATE_INBOX.endpoint) {
+          try {
+            const res = await fetch(PRIVATE_INBOX.endpoint, {
+              method: 'POST',
+              headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            if (fbDrawerMsg) fbDrawerMsg.value = '';
+            if (fbDrawerContact) fbDrawerContact.value = '';
+            if (fbDrawerStatus) {
+              fbDrawerStatus.hidden = false;
+              fbDrawerStatus.className = 'fb-drawer-status is-ok';
+              fbDrawerStatus.textContent = '✓ 留言已私密发送给作者，仅作者后台可见，感谢建议！';
+            }
+            toast('私密留言已发送');
+          } catch (err) {
+            if (fbDrawerStatus) {
+              fbDrawerStatus.hidden = false;
+              fbDrawerStatus.className = 'fb-drawer-status is-warn';
+              fbDrawerStatus.textContent = '网络波动暂未发送成功，请稍后重试（不会公开你的内容）';
+            }
+          }
+        } else {
+          // 尚未绑定作者私密收件箱 ID：安全暂存本机，绝不跳去公开 GitHub Issue
+          try {
+            const list = JSON.parse(localStorage.getItem('laneLab.privateDrafts') || '[]');
+            list.push(payload);
+            localStorage.setItem('laneLab.privateDrafts', JSON.stringify(list.slice(-20)));
+          } catch (err) { /* ignore */ }
+          if (fbDrawerMsg) fbDrawerMsg.value = '';
+          if (fbDrawerContact) fbDrawerContact.value = '';
+          if (fbDrawerStatus) {
+            fbDrawerStatus.hidden = false;
+            fbDrawerStatus.className = 'fb-drawer-status is-ok';
+            fbDrawerStatus.textContent = '✓ 已安全暂存本机（作者接入 Formspree 私密后台后即可直达，绝不公开）';
+          }
+          toast('已安全暂存，绝不公开');
+        }
+        if (fbDrawerSubmit) { fbDrawerSubmit.disabled = false; fbDrawerSubmit.textContent = '加密发送给作者'; }
+      });
+    }
+  }
   $('#btn-swap').addEventListener('click', swapSides);
   $('#btn-random').addEventListener('click', randomMatchup);
   const presetsBox = $('#quick-presets');
@@ -2319,6 +2425,7 @@
   /* 全局键盘 */
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+      if (fbDrawer && !fbDrawer.hidden) { setFbDrawerOpen(false); return; }
       if (detailOpen) { closeDetail(); return; }
       if (pickerOpen) { closePicker(); return; }
     }

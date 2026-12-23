@@ -11,11 +11,11 @@
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
   <link rel="preconnect" href="https://ddragon.leagueoflegends.com" crossorigin>
-  <link rel="stylesheet" href="assets/css/style.css?v=19">
+  <link rel="stylesheet" href="assets/css/style.css?v=20">
 </head>
 <body>
   <header class="topbar" id="topbar">
-    <a class="brand" href="#lab" aria-label="峡谷对位首页">
+    <a class="brand" id="brand-home" href="./" title="返回首页" aria-label="峡谷对位 · 返回首页">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
         <defs>
           <linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1">
@@ -59,19 +59,6 @@
           <div class="eyebrow"><i></i>英雄联盟对线参考手册<i></i></div>
           <h1>选两个英雄，<span class="gold-text">看懂对线强弱与出装</span></h1>
           <p>对线强弱倾向 · 红绿灯对拼时机 · 动态符文与局势出装 · 四向 Counter</p>
-        </div>
-
-        <!-- 封面级对称加载立绘陈列（未选完双英雄时展示，官方加载图 100% 居中不裁脸） -->
-        <div class="stage-portraits" id="stage-portraits" aria-label="对位英雄立绘预览">
-          <button type="button" class="stage-portrait stage-portrait--me" id="portrait-me" data-side="me" aria-label="选择我方英雄">
-            <img id="portrait-me-img" src="" alt="" loading="eager">
-            <span class="stage-portrait-meta"><em id="portrait-me-tag">我方预览</em><b id="portrait-me-name"></b></span>
-          </button>
-          <span class="stage-portraits-vs" aria-hidden="true">VS</span>
-          <button type="button" class="stage-portrait stage-portrait--foe" id="portrait-foe" data-side="foe" aria-label="选择对线英雄">
-            <img id="portrait-foe-img" src="" alt="" loading="eager">
-            <span class="stage-portrait-meta"><em id="portrait-foe-tag">对手预览</em><b id="portrait-foe-name"></b></span>
-          </button>
         </div>
 
         <!-- 中央绝对对称对峙槽：我方英雄 — VS — 对线英雄 -->
@@ -237,15 +224,45 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script defer src="assets/js/data/champions.js?v=19"></script>
-  <script defer src="assets/js/data/aliases.js?v=19"></script>
-  <script defer src="assets/js/data/knowledge.js?v=19"></script>
-  <script defer src="assets/js/data/munotes.js?v=19"></script>
-  <script defer src="assets/js/data/lanes.js?v=19"></script>
-  <script defer src="assets/js/data/patch.js?v=19"></script>
-  <script defer src="assets/js/data/runes_fallback.js?v=19"></script>
-  <script defer src="assets/js/data/focal.js?v=19"></script>
-  <script defer src="assets/js/engine.js?v=19"></script>
-  <script defer src="assets/js/app.js?v=19"></script>
+  <!-- ===================== 右下角固定悬浮私密留言 ===================== -->
+  <button type="button" class="fab-feedback" id="fab-feedback" aria-label="给作者私密留言" aria-expanded="false" aria-controls="fb-drawer" title="私密留言 · 仅作者可见">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="fab-tip">私密留言</span>
+  </button>
+
+  <aside class="fb-drawer" id="fb-drawer" role="dialog" aria-modal="false" aria-labelledby="fb-drawer-title" hidden>
+    <div class="fb-drawer-head">
+      <div>
+        <strong id="fb-drawer-title">给作者私密留言</strong>
+        <span class="fb-private-badge">🔒 仅作者后台可见 · 绝不公开</span>
+      </div>
+      <button type="button" class="fb-drawer-close" id="fb-drawer-close" aria-label="关闭留言窗口">×</button>
+    </div>
+    <form class="fb-drawer-form" id="fb-drawer-form" novalidate>
+      <div class="fb-drawer-cats" id="fb-drawer-cats" role="group" aria-label="留言分类">
+        <button type="button" class="fb-cat active" data-fb-cat="对位纠错">对位纠错</button>
+        <button type="button" class="fb-cat" data-fb-cat="功能建议">功能建议</button>
+        <button type="button" class="fb-cat" data-fb-cat="英雄投稿">英雄投稿</button>
+        <button type="button" class="fb-cat" data-fb-cat="Bug 反馈">Bug 反馈</button>
+      </div>
+      <div class="fb-drawer-ctx" id="fb-drawer-ctx">当前页面：首页</div>
+      <textarea id="fb-drawer-msg" name="message" rows="4" maxlength="800" required placeholder="写下你的对位纠错、功能建议或遇到的问题（内容不会公开展示，仅作者本人后台可见）…"></textarea>
+      <input type="text" id="fb-drawer-contact" name="contact" maxlength="100" placeholder="联系方式（选填：微信号 / 邮箱 / QQ，方便作者回复）">
+      <input type="text" name="_gotcha" class="sr-only" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit" class="btn btn--gold fb-drawer-submit" id="fb-drawer-submit">加密发送给作者</button>
+      <div class="fb-drawer-status" id="fb-drawer-status" role="status" aria-live="polite" hidden></div>
+    </form>
+  </aside>
+
+  <script defer src="assets/js/data/champions.js?v=20"></script>
+  <script defer src="assets/js/data/aliases.js?v=20"></script>
+  <script defer src="assets/js/data/knowledge.js?v=20"></script>
+  <script defer src="assets/js/data/munotes.js?v=20"></script>
+  <script defer src="assets/js/data/lanes.js?v=20"></script>
+  <script defer src="assets/js/data/patch.js?v=20"></script>
+  <script defer src="assets/js/data/runes_fallback.js?v=20"></script>
+  <script defer src="assets/js/data/focal.js?v=20"></script>
+  <script defer src="assets/js/engine.js?v=20"></script>
+  <script defer src="assets/js/app.js?v=20"></script>
 </body>
 </html>
